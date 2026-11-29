@@ -31,3 +31,22 @@ Aplikasi desktop untuk menghitung Indeks Massa Tubuh (BMI) yaitu ukuran perbandi
 
 
 ### Inheritance dan Polymorphism
+
+
+
+```java
+KalkulatorBMI kalkulator = pilihanWHO ? new BMIUmumWHO() : new BMIAsiaPasifik();
+String kategori = kalkulator.klasifikasi(bmi); // perilaku berbeda per objek
+```
+
+jelaskan perbedaan ambang batas kedua standar
+
+## Alur Program
+
+
+
+## Cara Menjalankan
+
+
+
+## Screenshots
