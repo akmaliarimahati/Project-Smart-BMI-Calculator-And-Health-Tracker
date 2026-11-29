@@ -1,3 +1,4 @@
+
 package backend;
 
 import java.sql.Connection;
@@ -14,7 +15,12 @@ public class KoneksiDB {
 
     public static Connection getConnection() {
         try {
-            return DriverManager.getConnection(URL, USER, PASS);
+            Connection conn = DriverManager.getConnection(
+                URL, USER, PASS
+            );
+
+            return conn;
+
         } catch (SQLException e) {
             System.out.println("Koneksi gagal: " + e.getMessage());
             return null;
