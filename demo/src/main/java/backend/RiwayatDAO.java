@@ -22,7 +22,7 @@ public class RiwayatDAO {
                 + "batas_normal, saran_makanan, saran_olahraga) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-        try (Connection conn = KoneksiDatabase.getConnection();
+        try (Connection conn = KoneksiDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, r.getNama());
             ps.setDouble(2, r.getBeratBadan());
@@ -43,7 +43,7 @@ public class RiwayatDAO {
                 + "kategori, batas_normal, saran_makanan, saran_olahraga, tanggal_perhitungan "
                 + "FROM riwayat_bmi ORDER BY id_riwayat DESC";
 
-        try (Connection conn = KoneksiDatabase.getConnection();
+        try (Connection conn = KoneksiDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -72,7 +72,7 @@ public class RiwayatDAO {
     public boolean deleteById(int id) throws SQLException {
         String sql = "DELETE FROM riwayat_bmi WHERE id_riwayat = ?";
 
-        try (Connection conn = KoneksiDatabase.getConnection();
+        try (Connection conn = KoneksiDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setInt(1, id);
             return ps.executeUpdate() > 0;

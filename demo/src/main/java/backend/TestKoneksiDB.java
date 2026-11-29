@@ -1,6 +1,7 @@
 package backend;
 
 import java.sql.Connection;
+import java.sql.SQLException;
 
 public class TestKoneksiDB {
 
@@ -8,22 +9,14 @@ public class TestKoneksiDB {
 
         System.out.println("Mengecek koneksi database...");
 
-        Connection conn = KoneksiDB.getConnection();
-
-        if (conn != null) {
+        try (Connection conn = KoneksiDB.getConnection()) {
             System.out.println("================================");
             System.out.println("KONEKSI DATABASE BERHASIL!");
-            System.out.println("Database: smartbmi_db");
+            System.out.println("Database: db_smartbmi");
             System.out.println("================================");
-
-            try {
-                conn.close();
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-
-        } else {
+        } catch (SQLException ex) {
             System.out.println("KONEKSI DATABASE GAGAL!");
+            System.out.println("Error: " + ex.getMessage());
         }
     }
 }

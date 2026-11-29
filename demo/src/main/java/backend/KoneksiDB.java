@@ -12,17 +12,7 @@ public class KoneksiDB {
     private static final String USER = "postgres";
     private static final String PASS = "postgres";
 
-    public static Connection getConnection() {
-        try {
-            Connection conn = DriverManager.getConnection(
-                URL, USER, PASS
-            );
-
-            return conn;
-
-        } catch (SQLException e) {
-            System.out.println("Koneksi gagal: " + e.getMessage());
-            return null;
-        }
+    public static Connection getConnection() throws SQLException {
+        return DriverManager.getConnection(URL, USER, PASS);
     }
 }

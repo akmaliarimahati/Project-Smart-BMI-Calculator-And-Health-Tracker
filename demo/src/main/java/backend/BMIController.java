@@ -1,28 +1,15 @@
 package backend;
 
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
+import java.sql.SQLException;
+import java.util.List;
 
-/**
- * CONTROLLER.
- * Mengelola validasi input, pembuatan objek kalkulator BMI,
- * serta operasi CRUD dasar pada ArrayList<RiwayatBMI>.
- */
 public class BMIController {
-    private final ArrayList<RiwayatBMI> daftarRiwayat;
-    private static final DateTimeFormatter FORMAT_WAKTU =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+    private final RiwayatDAO riwayatDAO;
 
     public BMIController() {
-        this.daftarRiwayat = new ArrayList<>();
+        this.riwayatDAO = new RiwayatDAO();
     }
 
-    /**
-     * Memvalidasi teks input pengguna.
-     * Melempar NumberFormatException jika format angka tidak valid,
-     * atau IllegalArgumentException jika kosong / bernilai <= 0.
-     */
     public void validasiInput(String nama, String beratStr, String tinggiStr) {
         if (nama == null || nama.trim().isEmpty()) {
             throw new IllegalArgumentException("Nama tidak boleh kosong!");
@@ -40,53 +27,45 @@ public class BMIController {
         }
     }
 
-    /**
-     * Factory method di controller untuk membuat instance KalkulatorBMI (Polymorphism).
-     */
     public KalkulatorBMI buatKalkulator(String nama, double beratBadan, double tinggiBadan, String standar) {
         if ("Standar WHO Global".equals(standar)) {
             return new BMIUmumWHO(nama, beratBadan, tinggiBadan);
-        } else {
-            return new BMIAsiaPasifik(nama, beratBadan, tinggiBadan);
         }
+        return new BMIAsiaPasifik(nama, beratBadan, tinggiBadan);
     }
 
-    /**
-     * Create: menghitung hasil dari objek kalkulator dan menyimpannya ke ArrayList.
-     */
-    public RiwayatBMI tambahRiwayat(KalkulatorBMI kalkulator, String standar) {
-        double skorBMI = kalkulator.hitungBMI();
-        String kategori = kalkulator.getKategori();
-        String waktu = LocalDateTime.now().format(FORMAT_WAKTU);
-
-        RiwayatBMI riwayat = new RiwayatBMI(
-                kalkulator.getNama(),
-                kalkulator.getBeratBadan(),
-                kalkulator.getTinggiBadan(),
-                standar,
-                skorBMI,
-                kategori,
-                waktu
+    public List<KalkulatorBMI> hitungDuaStandar(String nama, double berat, double tinggi) {
+        return List.of(
+                buatKalkulator(nama, berat, tinggi, "Standar WHO Global"),
+                buatKalkulator(nama, berat, tinggi, "Standar Asia-Pasifik")
         );
-        daftarRiwayat.add(riwayat);
-        return riwayat;
     }
 
-    /**
-     * Delete: menghapus data riwayat berdasarkan index baris.
-     */
-    public boolean hapusRiwayat(int index) {
-        if (index >= 0 && index < daftarRiwayat.size()) {
-            daftarRiwayat.remove(index);
-            return true;
+    public void simpanRiwayat(List<KalkulatorBMI> hasil) throws SQLException {
+        for (KalkulatorBMI kalkulator : hasil) {
+            String standar = kalkulator instanceof BMIUmumWHO
+                    ? "Standar WHO Global"
+                    : "Standar Asia-Pasifik";
+            RiwayatBMI riwayat = new RiwayatBMI(
+                    kalkulator.getNama(),
+                    kalkulator.getBeratBadan(),
+                    kalkulator.getTinggiBadan(),
+                    standar,
+                    kalkulator.hitungBMI(),
+                    kalkulator.getKategori(),
+                    kalkulator.getBatasNormal(),
+                    kalkulator.getSaranMakanan(),
+                    kalkulator.getSaranOlahraga()
+            );
+            riwayatDAO.insert(riwayat);
         }
-        return false;
     }
 
-    /**
-     * Read: mengembalikan salinan daftar seluruh riwayat BMI.
-     */
-    public ArrayList<RiwayatBMI> getSemuaRiwayat() {
-        return new ArrayList<>(daftarRiwayat);
+    public List<RiwayatBMI> getSemuaRiwayat() throws SQLException {
+        return riwayatDAO.getAll();
+    }
+
+    public boolean hapusRiwayat(int idRiwayat) throws SQLException {
+        return riwayatDAO.deleteById(idRiwayat);
     }
 }
