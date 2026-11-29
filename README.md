@@ -4,10 +4,11 @@ Aplikasi desktop untuk menghitung Indeks Massa Tubuh (BMI) yaitu ukuran perbandi
 
 ## Anggota Kelompok
 
-| [Nama 1] | [NIM] | 
-| [Nama 2] | [NIM] | 
-| [Nama 3] | [NIM] | 
-| [Nama 4] | [NIM] |
+| [Abdurahman Syafiq] | [254107060100] |
+| [Akmalia Rima Hati] | [254107060039] | 
+| [Aulia Zahwa] | [254107060066] | 
+| [Evan Fernanda] | [254107060128] | 
+| [Rachmah Nur Chotimah] | [254107060052] |
 
 ## Fitur Utama
 
@@ -18,12 +19,19 @@ Aplikasi desktop untuk menghitung Indeks Massa Tubuh (BMI) yaitu ukuran perbandi
 - Tabel riwayat perhitungan
 
 ## Struktur Folder
-
+── backend/
+│   ├── RekomendasiKesehatan.java   (Interface)
+│   ├── KalkulatorBMI.java          (Abstract Class)
+│   ├── BMIUmumWHO.java             (Subclass 1)
+│   ├── BMIAsiaPasifik.java         (Subclass 2)
+│   ├── RiwayatBMI.java             (Entity Model)
+│   └── BMIController.java          (Controller / Data Storage ArrayList)
+└── frontend/
+    └── MainBMIFrame.java           (Main GUI JFrame)
 
 ## Penerapan Konsep OOP
 
 ### Abstract Class
-
 
 
 ### Interface
