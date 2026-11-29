@@ -36,10 +36,10 @@ Aplikasi desktop untuk menghitung Indeks Massa Tubuh (BMI) yaitu ukuran perbandi
 
 ```java
 KalkulatorBMI kalkulator = pilihanWHO ? new BMIUmumWHO() : new BMIAsiaPasifik();
-String kategori = kalkulator.klasifikasi(bmi); // perilaku berbeda per objek
+String kategori = kalkulator.klasifikasi(bmi); 
 ```
 
-jelaskan perbedaan ambang batas kedua standar
+Perbedaan utama antara standar BMI (IMT) global WHO dan standar Asia-Pasifik terletak pada ambang batas (cut-off) kategori kelebihan berat badan (overweight) dan obesitas, di mana standar Asia-Pasifik menetapkan angka yang lebih rendah.
 
 ## Alur Program
 
