@@ -19,6 +19,8 @@ import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
@@ -42,6 +44,7 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -136,11 +139,11 @@ public class MainBMIFrame extends JFrame {
 
     private void initUI() {
         setTitle("SmartBMI Calculator & Health Tracker");
-        setSize(1280, 800);
         setMinimumSize(new Dimension(1100, 720));
         setResizable(true);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
+        setExtendedState(JFrame.MAXIMIZED_BOTH);
 
         JPanel rootPane = new JPanel(new BorderLayout());
         rootPane.setBackground(WARNA_BG);
@@ -148,11 +151,19 @@ public class MainBMIFrame extends JFrame {
 
         rootPane.add(buatHeaderPanel(), BorderLayout.NORTH);
 
-        JPanel bodyPanel = new JPanel(new BorderLayout(0, 14));
-        bodyPanel.setOpaque(false);
-        bodyPanel.setBorder(new EmptyBorder(12, 22, 18, 22));
+        ScrollableBodyPanel bodyPanel = new ScrollableBodyPanel(new GridBagLayout());
+        bodyPanel.setBackground(WARNA_BG);
+        bodyPanel.setBorder(new EmptyBorder(8, 18, 10, 18));
 
-        bodyPanel.add(buatBarisInfo(), BorderLayout.NORTH);
+        GridBagConstraints bodyGbc = new GridBagConstraints();
+        bodyGbc.gridx = 0;
+        bodyGbc.weightx = 1.0;
+
+        bodyGbc.gridy = 0;
+        bodyGbc.weighty = 0.0;
+        bodyGbc.fill = GridBagConstraints.HORIZONTAL;
+        bodyGbc.insets = new Insets(0, 0, 6, 0);
+        bodyPanel.add(buatBarisInfo(), bodyGbc);
 
         JPanel middlePanel = new JPanel(new GridBagLayout());
         middlePanel.setOpaque(false);
@@ -163,7 +174,7 @@ public class MainBMIFrame extends JFrame {
 
         gbc.gridx = 0;
         gbc.weightx = 0.38;
-        gbc.insets = new Insets(0, 0, 0, 14);
+        gbc.insets = new Insets(0, 0, 0, 12);
         middlePanel.add(buatPanelInput(), gbc);
 
         gbc.gridx = 1;
@@ -171,19 +182,34 @@ public class MainBMIFrame extends JFrame {
         gbc.insets = new Insets(0, 0, 0, 0);
         middlePanel.add(buatPanelHasil(), gbc);
 
-        JPanel contentStack = new JPanel(new BorderLayout(0, 16));
-        contentStack.setOpaque(false);
-        contentStack.add(middlePanel, BorderLayout.NORTH);
-        contentStack.add(buatPanelRiwayat(), BorderLayout.CENTER);
+        bodyGbc.gridy = 1;
+        bodyGbc.weighty = 0.0;
+        bodyGbc.fill = GridBagConstraints.HORIZONTAL;
+        bodyGbc.insets = new Insets(0, 0, 10, 0);
+        bodyPanel.add(middlePanel, bodyGbc);
 
-        bodyPanel.add(contentStack, BorderLayout.CENTER);
-        rootPane.add(bodyPanel, BorderLayout.CENTER);
+        bodyGbc.gridy = 2;
+        bodyGbc.weighty = 1.0;
+        bodyGbc.fill = GridBagConstraints.BOTH;
+        bodyGbc.insets = new Insets(0, 0, 0, 0);
+        bodyPanel.add(buatPanelRiwayat(), bodyGbc);
+
+        JScrollPane outerScroll = new JScrollPane(
+                bodyPanel,
+                ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER
+        );
+        outerScroll.setBorder(BorderFactory.createEmptyBorder());
+        outerScroll.getViewport().setBackground(WARNA_BG);
+        outerScroll.getVerticalScrollBar().setUnitIncrement(16);
+
+        rootPane.add(outerScroll, BorderLayout.CENTER);
     }
 
     private JPanel buatHeaderPanel() {
         JPanel header = new JPanel(new BorderLayout());
         header.setBackground(WARNA_HEADER);
-        header.setBorder(new EmptyBorder(12, 22, 12, 22));
+        header.setBorder(new EmptyBorder(8, 20, 8, 20));
 
         JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
         leftPanel.setOpaque(false);
@@ -318,8 +344,8 @@ public class MainBMIFrame extends JFrame {
     }
 
     private JPanel buatPanelInput() {
-        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, WARNA_HIJAU, new BorderLayout(0, 12));
-        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, WARNA_HIJAU, new BorderLayout(0, 6));
+        card.setBorder(new EmptyBorder(10, 16, 10, 16));
 
         JPanel cardHeader = new JPanel(new BorderLayout());
         cardHeader.setOpaque(false);
@@ -359,23 +385,23 @@ public class MainBMIFrame extends JFrame {
                 "Standar Asia-Pasifik"
         });
         cmbStandar.setFont(new Font(fontFamily, Font.PLAIN, 13));
-        cmbStandar.setPreferredSize(new Dimension(200, 36));
+        cmbStandar.setPreferredSize(new Dimension(200, 30));
         cmbStandar.addActionListener(e -> perbaruiInfoStandar());
 
         gbc.gridy = 0;
-        gbc.insets = new Insets(2, 0, 10, 0);
+        gbc.insets = new Insets(0, 0, 5, 0);
         formPanel.add(buatFieldInput("Nama Lengkap", "Wajib", txtNama, null, "user"), gbc);
 
         gbc.gridy = 1;
-        gbc.insets = new Insets(0, 0, 10, 0);
+        gbc.insets = new Insets(0, 0, 5, 0);
         formPanel.add(buatFieldInput("Berat Badan", "Satuan Kilogram", txtBerat, "kg", "weight"), gbc);
 
         gbc.gridy = 2;
-        gbc.insets = new Insets(0, 0, 10, 0);
+        gbc.insets = new Insets(0, 0, 5, 0);
         formPanel.add(buatFieldInput("Tinggi Badan", "Satuan Sentimeter", txtTinggi, "cm", "height"), gbc);
 
         gbc.gridy = 3;
-        gbc.insets = new Insets(0, 0, 6, 0);
+        gbc.insets = new Insets(0, 0, 2, 0);
         formPanel.add(buatComboStandar(), gbc);
 
         JPanel buttonRow = new JPanel(new GridBagLayout());
@@ -392,12 +418,12 @@ public class MainBMIFrame extends JFrame {
 
         bgbc.gridx = 0;
         bgbc.weightx = 0.68;
-        bgbc.insets = new Insets(4, 0, 0, 8);
+        bgbc.insets = new Insets(2, 0, 0, 8);
         buttonRow.add(btnHitung, bgbc);
 
         bgbc.gridx = 1;
         bgbc.weightx = 0.32;
-        bgbc.insets = new Insets(4, 0, 0, 0);
+        bgbc.insets = new Insets(2, 0, 0, 0);
         buttonRow.add(btnReset, bgbc);
 
         card.add(cardHeader, BorderLayout.NORTH);
@@ -408,7 +434,7 @@ public class MainBMIFrame extends JFrame {
 
     private JPanel buatFieldInput(String labelKiri, String labelKanan, JTextField field,
                                   String suffix, String iconType) {
-        JPanel wrapper = new JPanel(new BorderLayout(0, 4));
+        JPanel wrapper = new JPanel(new BorderLayout(0, 2));
         wrapper.setOpaque(false);
 
         JPanel labelRow = new JPanel(new BorderLayout());
@@ -425,10 +451,10 @@ public class MainBMIFrame extends JFrame {
         labelRow.add(lblRight, BorderLayout.EAST);
 
         RoundedPanel inputBox = new RoundedPanel(10, new Color(248, 250, 252), WARNA_BORDER, new BorderLayout());
-        inputBox.setPreferredSize(new Dimension(200, 38));
+        inputBox.setPreferredSize(new Dimension(200, 30));
 
         JPanel iconPanel = buatIkonField(iconType);
-        field.setBorder(new EmptyBorder(4, 4, 4, 8));
+        field.setBorder(new EmptyBorder(2, 4, 2, 8));
         field.setOpaque(false);
         field.setFont(new Font(fontFamily, Font.BOLD, 13));
         field.setForeground(WARNA_TEKS_UTAMA);
@@ -440,7 +466,7 @@ public class MainBMIFrame extends JFrame {
             JPanel suffixPanel = new JPanel(new BorderLayout());
             suffixPanel.setBackground(new Color(226, 232, 240));
             suffixPanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, WARNA_BORDER));
-            suffixPanel.setPreferredSize(new Dimension(44, 38));
+            suffixPanel.setPreferredSize(new Dimension(44, 30));
             JLabel lblSuffix = new JLabel(suffix, SwingConstants.CENTER);
             lblSuffix.setFont(new Font(fontFamily, Font.BOLD, 12));
             lblSuffix.setForeground(WARNA_TEKS_UTAMA);
@@ -454,7 +480,7 @@ public class MainBMIFrame extends JFrame {
     }
 
     private JPanel buatComboStandar() {
-        JPanel wrapper = new JPanel(new BorderLayout(0, 4));
+        JPanel wrapper = new JPanel(new BorderLayout(0, 2));
         wrapper.setOpaque(false);
 
         JPanel labelRow = new JPanel(new BorderLayout());
@@ -477,8 +503,8 @@ public class MainBMIFrame extends JFrame {
     }
 
     private JPanel buatPanelHasil() {
-        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 12));
-        card.setBorder(new EmptyBorder(16, 20, 16, 20));
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 6));
+        card.setBorder(new EmptyBorder(10, 16, 10, 16));
 
         JPanel cardHeader = new JPanel(new BorderLayout());
         cardHeader.setOpaque(false);
@@ -510,12 +536,12 @@ public class MainBMIFrame extends JFrame {
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
         RoundedPanel summaryBox = new RoundedPanel(14, new Color(241, 246, 250), null, new BorderLayout(12, 0));
-        summaryBox.setBorder(new EmptyBorder(12, 18, 12, 18));
+        summaryBox.setBorder(new EmptyBorder(6, 14, 6, 14));
 
         JPanel skorPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
         skorPanel.setOpaque(false);
         lblSkorBMI = new JLabel("-");
-        lblSkorBMI.setFont(new Font(fontFamily, Font.BOLD, 34));
+        lblSkorBMI.setFont(new Font(fontFamily, Font.BOLD, 28));
         lblSkorBMI.setForeground(WARNA_TEKS_UTAMA);
         lblSatuanSkor = new JLabel("kg/m\u00B2");
         lblSatuanSkor.setFont(new Font(fontFamily, Font.PLAIN, 13));
@@ -524,7 +550,7 @@ public class MainBMIFrame extends JFrame {
         skorPanel.add(lblSkorBMI);
         skorPanel.add(lblSatuanSkor);
 
-        JPanel rightSummary = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 6));
+        JPanel rightSummary = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 2));
         rightSummary.setOpaque(false);
         badgeKategori = new BadgeLabel(fontFamily);
         badgeBatasNormal = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new FlowLayout(FlowLayout.CENTER, 12, 5));
@@ -540,15 +566,15 @@ public class MainBMIFrame extends JFrame {
         summaryBox.add(rightSummary, BorderLayout.EAST);
 
         gbc.gridy = 0;
-        gbc.insets = new Insets(0, 0, 10, 0);
+        gbc.insets = new Insets(0, 0, 6, 0);
         centerContent.add(summaryBox, gbc);
 
         rangeBarPanel = new RangeBarPanel(fontFamily);
         gbc.gridy = 1;
-        gbc.insets = new Insets(0, 0, 12, 0);
+        gbc.insets = new Insets(0, 0, 6, 0);
         centerContent.add(rangeBarPanel, gbc);
 
-        JPanel saranGrid = new JPanel(new GridLayout(1, 2, 14, 0));
+        JPanel saranGrid = new JPanel(new GridLayout(1, 2, 12, 0));
         saranGrid.setOpaque(false);
 
         txtSaranMakanan = buatTextAreaSaran();
@@ -560,12 +586,12 @@ public class MainBMIFrame extends JFrame {
         gbc.gridy = 2;
         gbc.weighty = 1.0;
         gbc.fill = GridBagConstraints.BOTH;
-        gbc.insets = new Insets(0, 0, 4, 0);
+        gbc.insets = new Insets(0, 0, 2, 0);
         centerContent.add(saranGrid, gbc);
 
         JPanel cardFooter = new JPanel(new BorderLayout(12, 0));
         cardFooter.setOpaque(false);
-        cardFooter.setBorder(new EmptyBorder(4, 2, 0, 2));
+        cardFooter.setBorder(new EmptyBorder(2, 2, 0, 2));
 
         JPanel noteLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         noteLeft.setOpaque(false);
@@ -598,8 +624,9 @@ public class MainBMIFrame extends JFrame {
     }
 
     private JPanel buatKartuSaran(String judul, JTextArea textArea, boolean makanan) {
-        RoundedPanel kartu = new RoundedPanel(14, new Color(248, 250, 252), WARNA_BORDER, new BorderLayout(0, 6));
-        kartu.setBorder(new EmptyBorder(12, 14, 12, 14));
+        RoundedPanel kartu = new RoundedPanel(14, new Color(248, 250, 252), WARNA_BORDER, new BorderLayout(0, 4));
+        kartu.setBorder(new EmptyBorder(8, 12, 8, 12));
+        kartu.setPreferredSize(new Dimension(220, 102));
 
         JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
         header.setOpaque(false);
@@ -613,7 +640,7 @@ public class MainBMIFrame extends JFrame {
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.setOpaque(false);
         scroll.getViewport().setOpaque(false);
-        scroll.setPreferredSize(new Dimension(200, 86));
+        scroll.setPreferredSize(new Dimension(200, 64));
 
         kartu.add(header, BorderLayout.NORTH);
         kartu.add(scroll, BorderLayout.CENTER);
@@ -632,8 +659,8 @@ public class MainBMIFrame extends JFrame {
     }
 
     private JPanel buatPanelRiwayat() {
-        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 12));
-        card.setBorder(new EmptyBorder(16, 20, 14, 20));
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 6));
+        card.setBorder(new EmptyBorder(10, 18, 8, 18));
 
         JPanel topBar = new JPanel(new BorderLayout());
         topBar.setOpaque(false);
@@ -660,11 +687,11 @@ public class MainBMIFrame extends JFrame {
         actionRight.setOpaque(false);
 
         JButton btnMuatUlang = buatTombolFlat("Muat Ulang", WARNA_HEADER, Color.WHITE);
-        btnMuatUlang.setPreferredSize(new Dimension(122, 36));
+        btnMuatUlang.setPreferredSize(new Dimension(122, 32));
         btnMuatUlang.addActionListener(e -> muatUlangTabel());
 
         JButton btnHapus = buatTombolFlat("Hapus Terpilih", WARNA_MERAH_TOMBOL, Color.WHITE);
-        btnHapus.setPreferredSize(new Dimension(136, 36));
+        btnHapus.setPreferredSize(new Dimension(136, 32));
         btnHapus.addActionListener(e -> aksiHapusTerpilih());
 
         actionRight.add(btnMuatUlang);
@@ -685,7 +712,7 @@ public class MainBMIFrame extends JFrame {
         };
 
         tabelRiwayat = new JTable(tableModel);
-        tabelRiwayat.setRowHeight(32);
+        tabelRiwayat.setRowHeight(30);
         tabelRiwayat.setFont(new Font(fontFamily, Font.PLAIN, 12));
         tabelRiwayat.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tabelRiwayat.setShowVerticalLines(false);
@@ -694,15 +721,16 @@ public class MainBMIFrame extends JFrame {
         tabelRiwayat.setIntercellSpacing(new Dimension(0, 1));
         tabelRiwayat.setSelectionBackground(WARNA_BARIS_TERPILIH);
         tabelRiwayat.setSelectionForeground(WARNA_TEKS_UTAMA);
+        tabelRiwayat.setPreferredScrollableViewportSize(new Dimension(900, PAGE_SIZE * 30 + 2));
 
         DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
         headerRenderer.setBackground(WARNA_HEADER);
         headerRenderer.setForeground(Color.WHITE);
         headerRenderer.setFont(new Font(fontFamily, Font.BOLD, 11));
         headerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
-        headerRenderer.setBorder(new EmptyBorder(8, 8, 8, 8));
+        headerRenderer.setBorder(new EmptyBorder(6, 8, 6, 8));
         tabelRiwayat.getTableHeader().setDefaultRenderer(headerRenderer);
-        tabelRiwayat.getTableHeader().setPreferredSize(new Dimension(100, 34));
+        tabelRiwayat.getTableHeader().setPreferredSize(new Dimension(100, 32));
         tabelRiwayat.getTableHeader().setReorderingAllowed(false);
 
         tabelRiwayat.getColumnModel().getColumn(0).setPreferredWidth(45);
@@ -732,7 +760,8 @@ public class MainBMIFrame extends JFrame {
         JScrollPane scrollPane = new JScrollPane(tabelRiwayat);
         scrollPane.setBorder(BorderFactory.createLineBorder(WARNA_BORDER));
         scrollPane.getViewport().setBackground(Color.WHITE);
-        scrollPane.setPreferredSize(new Dimension(900, 175));
+        scrollPane.setMinimumSize(new Dimension(900, 156));
+        scrollPane.setPreferredSize(new Dimension(900, 158));
 
         JPanel footerBar = new JPanel(new BorderLayout());
         footerBar.setOpaque(false);
@@ -833,7 +862,7 @@ public class MainBMIFrame extends JFrame {
         btn.setBorderPainted(false);
         btn.setFocusPainted(false);
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        btn.setPreferredSize(new Dimension(140, 38));
+        btn.setPreferredSize(new Dimension(140, 32));
         return btn;
     }
 
@@ -1256,23 +1285,23 @@ public class MainBMIFrame extends JFrame {
                 g2.setColor(WARNA_TEKS_SEKUNDER);
                 g2.setStroke(new BasicStroke(1.5f));
                 if ("user".equals(type)) {
-                    g2.draw(new Ellipse2D.Double(12, 10, 7, 7));
-                    g2.drawArc(9, 19, 13, 9, 0, 180);
+                    g2.draw(new Ellipse2D.Double(12, 7, 7, 7));
+                    g2.drawArc(9, 16, 13, 9, 0, 180);
                 } else if ("weight".equals(type)) {
-                    g2.draw(new RoundRectangle2D.Double(10, 13, 12, 11, 3, 3));
-                    g2.drawArc(12, 9, 8, 7, 0, 180);
+                    g2.draw(new RoundRectangle2D.Double(10, 10, 12, 11, 3, 3));
+                    g2.drawArc(12, 6, 8, 7, 0, 180);
                 } else {
-                    g2.drawLine(16, 10, 16, 26);
-                    g2.drawLine(13, 13, 16, 10);
-                    g2.drawLine(19, 13, 16, 10);
-                    g2.drawLine(13, 23, 16, 26);
-                    g2.drawLine(19, 23, 16, 26);
+                    g2.drawLine(16, 7, 16, 23);
+                    g2.drawLine(13, 10, 16, 7);
+                    g2.drawLine(19, 10, 16, 7);
+                    g2.drawLine(13, 20, 16, 23);
+                    g2.drawLine(19, 20, 16, 23);
                 }
                 g2.dispose();
             }
         };
         icon.setOpaque(false);
-        icon.setPreferredSize(new Dimension(32, 36));
+        icon.setPreferredSize(new Dimension(30, 30));
         return icon;
     }
 
@@ -1457,6 +1486,38 @@ public class MainBMIFrame extends JFrame {
 
         private String escapeHtml(String s) {
             return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+        }
+    }
+
+    private static class ScrollableBodyPanel extends JPanel implements Scrollable {
+        ScrollableBodyPanel(GridBagLayout layout) {
+            super(layout);
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 16;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
+            return 64;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            Component parent = getParent();
+            return parent != null && parent.getHeight() >= getPreferredSize().height;
         }
     }
 
