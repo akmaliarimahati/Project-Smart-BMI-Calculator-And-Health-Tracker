@@ -55,11 +55,9 @@ demo/
 
 `RekomendasiKesehatan` mendefinisikan kontrak `getSaranMakanan()` dan `getSaranOlahraga()`. Kedua method diimplementasikan oleh `BMIUmumWHO` dan `BMIAsiaPasifik`.
 
-### Inheritance dan Polymorphism
+### Polymorphism
 
-`BMIUmumWHO` dan `BMIAsiaPasifik` mewarisi `KalkulatorBMI` dan override `getKategori()`, `getBatasNormal()`, `getSaranMakanan()`, serta `getSaranOlahraga()`.
-
-`BMIController.hitungDuaStandar()` membuat `List<KalkulatorBMI>` yang berisi objek `BMIUmumWHO` dan `BMIAsiaPasifik`. Pemanggilan method melalui referensi induk `KalkulatorBMI` merupakan polymorphism dan menghasilkan klasifikasi serta rekomendasi sesuai subclassnya.
+Polymorphism diterapkan pada `MainBMIFrame.aksiHitungBMI()` dan `BMIController.buatKalkulator()`: referensi bertipe KalkulatorBMI diisi objek BMIUmumWHO atau BMIAsiaPasifik sesuai pilihan pengguna, sehingga pemanggilan `getKategori()`, `getBatasNormal()`, dan saran kesehatan menghasilkan perilaku berbeda (method overriding).
 
 ## Database
 
