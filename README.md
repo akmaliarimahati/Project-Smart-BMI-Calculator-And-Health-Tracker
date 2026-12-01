@@ -39,7 +39,10 @@ demo/
     │   ├── KoneksiDB.java
     │   └── TestKoneksiDB.java
     └── frontend/
-        └── MainBMIFrame.java
+        ├── KategoriPillRenderer.java
+        ├── MainBMIFrame.java
+        ├── RangeBarPanel.java
+        └── RoundedPanel.java
 ```
 
 ## Penerapan Konsep OOP
