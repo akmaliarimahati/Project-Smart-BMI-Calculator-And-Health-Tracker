@@ -1,11 +1,15 @@
 package frontend;
 
+import backend.BMIAsiaPasifik;
 import backend.BMIController;
+import backend.BMIUmumWHO;
 import backend.KalkulatorBMI;
 import backend.RiwayatBMI;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -19,304 +23,660 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
-import javax.swing.border.TitledBorder;
+import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.GridLayout;
 import java.awt.Insets;
+import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.Ellipse2D;
+import java.awt.geom.RoundRectangle2D;
+import java.io.BufferedWriter;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
+/**
+ * FRONTEND GUI (Swing JFrame).
+ * Tampilan modern flat tanpa sidebar, terhubung ke PostgreSQL melalui BMIController.
+ */
 public class MainBMIFrame extends JFrame {
-    private static final Color WARNA_BG = new Color(240, 244, 248);
-    private static final Color WARNA_HEADER = new Color(44, 62, 80);
-    private static final Color WARNA_HIJAU = new Color(39, 174, 96);
-    private static final Color WARNA_MERAH_TOMBOL = new Color(231, 76, 60);
-    private static final Color WARNA_KUNING_KURUS = new Color(243, 156, 18);
-    private static final Color WARNA_MERAH_TEKS = new Color(192, 57, 43);
-    private static final Color WARNA_TEKS_DEFAULT = new Color(44, 62, 80);
 
+    private static final Color WARNA_HEADER = new Color(44, 62, 80);          // #2C3E50
+    private static final Color WARNA_BG = new Color(240, 244, 248);           // #F0F4F8
+    private static final Color WARNA_BORDER = new Color(220, 227, 236);
+    private static final Color WARNA_HIJAU = new Color(39, 174, 96);          // #27AE60
+    private static final Color WARNA_MERAH_TOMBOL = new Color(231, 76, 60);   // #E74C3C
+    private static final Color WARNA_KURUS = new Color(243, 156, 18);         // #F39C12
+    private static final Color WARNA_MERAH_TEKS = new Color(192, 57, 43);     // #C0392B
+    private static final Color WARNA_TEKS_UTAMA = new Color(30, 41, 59);
+    private static final Color WARNA_TEKS_SEKUNDER = new Color(100, 116, 139);
+    private static final Color WARNA_ZEBRA = new Color(248, 250, 252);
+    private static final Color WARNA_BARIS_TERPILIH = new Color(219, 234, 254);
+
+    private static final int PAGE_SIZE = 4;
+
+    private final String fontFamily;
     private final BMIController controller;
-    private JTextField txtNama;
+
+    private JLabel lblStandarReferensi;
+
+    private PlaceholderTextField txtNama;
     private JTextField txtBerat;
     private JTextField txtTinggi;
+    private JComboBox<String> cmbStandar;
 
-    private JLabel lblSkorWHO;
-    private JLabel lblKategoriWHO;
-    private JLabel lblBatasWHO;
-    private JTextArea txtMakananWHO;
-    private JTextArea txtOlahragaWHO;
-    private JLabel lblSkorAsia;
-    private JLabel lblKategoriAsia;
-    private JLabel lblBatasAsia;
-    private JTextArea txtMakananAsia;
-    private JTextArea txtOlahragaAsia;
+    private JLabel lblSkorBMI;
+    private JLabel lblSatuanSkor;
+    private BadgeLabel badgeKategori;
+    private RoundedPanel badgeBatasNormal;
+    private JLabel lblBatasNormal;
+    private RangeBarPanel rangeBarPanel;
+    private JTextArea txtSaranMakanan;
+    private JTextArea txtSaranOlahraga;
+    private JLabel lblCatatanHasil;
+    private JLabel lblCetakRekomendasi;
+    private RiwayatBMI hasilTerakhir;
 
+    private JLabel lblSubjudulRiwayat;
     private DefaultTableModel tableModel;
     private JTable tabelRiwayat;
-    private JLabel lblJumlahData;
-    private final ArrayList<Integer> idRiwayatPerBaris = new ArrayList<>();
+    private JLabel lblInfoFooter;
+    private JLabel lblHalaman;
+    private JButton btnSebelumnya;
+    private JButton btnSelanjutnya;
+
+    private List<RiwayatBMI> semuaRiwayat = new ArrayList<>();
+    private final List<Integer> daftarIdHalaman = new ArrayList<>();
+    private int currentPage = 1;
+    private int latestIdRiwayat = -1;
 
     public MainBMIFrame() {
-        controller = new BMIController();
+        this.fontFamily = pilihFontTersedia();
+        this.controller = new BMIController();
         initUI();
         muatUlangTabel();
     }
 
+    private String pilihFontTersedia() {
+        List<String> installed = Arrays.asList(
+                GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()
+        );
+        if (installed.contains("Segoe UI")) {
+            return "Segoe UI";
+        }
+        if (installed.contains("Inter")) {
+            return "Inter";
+        }
+        return Font.SANS_SERIF;
+    }
+
     private void initUI() {
         setTitle("SmartBMI Calculator & Health Tracker");
-        setSize(940, 670);
-        setMinimumSize(new Dimension(880, 620));
+        setSize(1280, 800);
+        setMinimumSize(new Dimension(1100, 720));
+        setResizable(true);
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        JPanel contentPane = new JPanel(new BorderLayout(0, 12));
-        contentPane.setBackground(WARNA_BG);
-        setContentPane(contentPane);
-        contentPane.add(buatHeaderPanel(), BorderLayout.NORTH);
+        JPanel rootPane = new JPanel(new BorderLayout());
+        rootPane.setBackground(WARNA_BG);
+        setContentPane(rootPane);
 
-        JPanel mainContainer = new JPanel(new BorderLayout(12, 12));
-        mainContainer.setOpaque(false);
-        mainContainer.setBorder(new EmptyBorder(0, 15, 15, 15));
+        rootPane.add(buatHeaderPanel(), BorderLayout.NORTH);
 
-        JPanel topSplitPanel = new JPanel(new GridLayout(1, 2, 14, 0));
-        topSplitPanel.setOpaque(false);
-        topSplitPanel.add(buatPanelInput());
-        topSplitPanel.add(buatPanelHasil());
+        JPanel bodyPanel = new JPanel(new BorderLayout(0, 14));
+        bodyPanel.setOpaque(false);
+        bodyPanel.setBorder(new EmptyBorder(12, 22, 18, 22));
 
-        mainContainer.add(topSplitPanel, BorderLayout.NORTH);
-        mainContainer.add(buatPanelRiwayat(), BorderLayout.CENTER);
-        contentPane.add(mainContainer, BorderLayout.CENTER);
+        bodyPanel.add(buatBarisInfo(), BorderLayout.NORTH);
+
+        JPanel middlePanel = new JPanel(new GridBagLayout());
+        middlePanel.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridy = 0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.weighty = 1.0;
+
+        gbc.gridx = 0;
+        gbc.weightx = 0.38;
+        gbc.insets = new Insets(0, 0, 0, 14);
+        middlePanel.add(buatPanelInput(), gbc);
+
+        gbc.gridx = 1;
+        gbc.weightx = 0.62;
+        gbc.insets = new Insets(0, 0, 0, 0);
+        middlePanel.add(buatPanelHasil(), gbc);
+
+        JPanel contentStack = new JPanel(new BorderLayout(0, 16));
+        contentStack.setOpaque(false);
+        contentStack.add(middlePanel, BorderLayout.NORTH);
+        contentStack.add(buatPanelRiwayat(), BorderLayout.CENTER);
+
+        bodyPanel.add(contentStack, BorderLayout.CENTER);
+        rootPane.add(bodyPanel, BorderLayout.CENTER);
     }
 
     private JPanel buatHeaderPanel() {
-        JPanel headerPanel = new JPanel(new BorderLayout());
-        headerPanel.setBackground(WARNA_HEADER);
-        headerPanel.setBorder(new EmptyBorder(14, 20, 14, 20));
+        JPanel header = new JPanel(new BorderLayout());
+        header.setBackground(WARNA_HEADER);
+        header.setBorder(new EmptyBorder(12, 22, 12, 22));
 
+        JPanel leftPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+        leftPanel.setOpaque(false);
+
+        JPanel logoPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_HIJAU);
+                g2.fill(new RoundRectangle2D.Double(0, 0, 36, 36, 10, 10));
+
+                g2.setColor(Color.WHITE);
+                g2.setStroke(new BasicStroke(2.0f));
+                g2.draw(new RoundRectangle2D.Double(9, 9, 18, 18, 4, 4));
+                g2.drawLine(14, 15, 22, 15);
+                g2.drawLine(18, 15, 18, 22);
+                g2.dispose();
+            }
+        };
+        logoPanel.setOpaque(false);
+        logoPanel.setPreferredSize(new Dimension(36, 36));
+
+        JPanel titleBox = new JPanel(new GridLayout(2, 1, 0, 1));
+        titleBox.setOpaque(false);
         JLabel lblJudul = new JLabel("SmartBMI Calculator & Health Tracker");
-        lblJudul.setFont(new Font("SansSerif", Font.BOLD, 20));
+        lblJudul.setFont(new Font(fontFamily, Font.BOLD, 16));
         lblJudul.setForeground(Color.WHITE);
 
-        JLabel lblSubjudul = new JLabel("Standar WHO Global & Asia-Pasifik");
-        lblSubjudul.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        lblSubjudul.setForeground(new Color(200, 214, 229));
+        JLabel lblSub = new JLabel("Hitung BMI & pantau riwayat kesehatan Anda");
+        lblSub.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        lblSub.setForeground(new Color(203, 213, 225));
 
-        headerPanel.add(lblJudul, BorderLayout.WEST);
-        headerPanel.add(lblSubjudul, BorderLayout.EAST);
-        return headerPanel;
+        titleBox.add(lblJudul);
+        titleBox.add(lblSub);
+
+        leftPanel.add(logoPanel);
+        leftPanel.add(titleBox);
+
+        JPanel rightPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 2));
+        rightPanel.setOpaque(false);
+
+        RoundedPanel statusBadge = new RoundedPanel(
+                18, new Color(30, 41, 59), new Color(71, 85, 105), new FlowLayout(FlowLayout.CENTER, 8, 5)
+        );
+        JPanel greenDot = buatDotPanel(WARNA_HIJAU, 8);
+        JLabel lblStatus = new JLabel("System Active");
+        lblStatus.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblStatus.setForeground(Color.WHITE);
+        statusBadge.add(greenDot);
+        statusBadge.add(lblStatus);
+
+        JPanel avatarPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(new Color(22, 163, 74));
+                g2.fill(new Ellipse2D.Double(0, 0, 32, 32));
+
+                g2.setColor(Color.WHITE);
+                g2.setStroke(new BasicStroke(1.8f));
+                g2.draw(new Ellipse2D.Double(11.5, 7, 9, 9));
+                g2.drawArc(7, 18, 18, 12, 0, 180);
+                g2.dispose();
+            }
+        };
+        avatarPanel.setOpaque(false);
+        avatarPanel.setPreferredSize(new Dimension(32, 32));
+
+        rightPanel.add(statusBadge);
+        rightPanel.add(avatarPanel);
+
+        header.add(leftPanel, BorderLayout.WEST);
+        header.add(rightPanel, BorderLayout.EAST);
+        return header;
+    }
+
+    private JPanel buatBarisInfo() {
+        JPanel infoBar = new JPanel(new BorderLayout());
+        infoBar.setOpaque(false);
+
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        left.setOpaque(false);
+
+        JLabel lblBread1 = new JLabel("DASHBOARD");
+        lblBread1.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblBread1.setForeground(WARNA_TEKS_SEKUNDER);
+
+        JLabel lblSlash = new JLabel("/");
+        lblSlash.setFont(new Font(fontFamily, Font.PLAIN, 11));
+        lblSlash.setForeground(WARNA_TEKS_SEKUNDER);
+
+        JLabel lblBread2 = new JLabel("KALKULATOR & EVALUASI BMI");
+        lblBread2.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblBread2.setForeground(WARNA_HIJAU);
+
+        RoundedPanel badgeVersi = new RoundedPanel(
+                14, new Color(219, 234, 254), null, new FlowLayout(FlowLayout.CENTER, 10, 3)
+        );
+        JLabel lblVersi = new JLabel("Versi Klinis 2.4.1");
+        lblVersi.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblVersi.setForeground(new Color(30, 64, 175));
+        badgeVersi.add(lblVersi);
+
+        left.add(lblBread1);
+        left.add(lblSlash);
+        left.add(lblBread2);
+        left.add(badgeVersi);
+
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        right.setOpaque(false);
+
+        JPanel checkIcon = buatCheckIcon(WARNA_HIJAU);
+        JLabel lblPrefix = new JLabel("Standar Referensi:");
+        lblPrefix.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        lblPrefix.setForeground(WARNA_TEKS_SEKUNDER);
+
+        lblStandarReferensi = new JLabel("WHO Technical Report Series 854");
+        lblStandarReferensi.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblStandarReferensi.setForeground(WARNA_TEKS_UTAMA);
+
+        right.add(checkIcon);
+        right.add(lblPrefix);
+        right.add(lblStandarReferensi);
+
+        infoBar.add(left, BorderLayout.WEST);
+        infoBar.add(right, BorderLayout.EAST);
+        return infoBar;
     }
 
     private JPanel buatPanelInput() {
-        JPanel panel = new JPanel(new BorderLayout(8, 10));
-        panel.setBackground(Color.WHITE);
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(
-                        BorderFactory.createLineBorder(new Color(206, 214, 224)),
-                        " Input Data Pengguna ", TitledBorder.LEFT, TitledBorder.TOP,
-                        new Font("SansSerif", Font.BOLD, 13), WARNA_HEADER),
-                new EmptyBorder(10, 14, 12, 14)));
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, WARNA_HIJAU, new BorderLayout(0, 12));
+        card.setBorder(new EmptyBorder(16, 18, 16, 18));
+
+        JPanel cardHeader = new JPanel(new BorderLayout());
+        cardHeader.setOpaque(false);
+
+        JPanel titleLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        titleLeft.setOpaque(false);
+        titleLeft.add(buatIkonJudul(true));
+        JLabel lblTitle = new JLabel("Input Data Pengguna");
+        lblTitle.setFont(new Font(fontFamily, Font.BOLD, 15));
+        lblTitle.setForeground(WARNA_TEKS_UTAMA);
+        titleLeft.add(lblTitle);
+
+        RoundedPanel pillMetrik = new RoundedPanel(
+                12, new Color(241, 245, 249), WARNA_BORDER, new FlowLayout(FlowLayout.CENTER, 10, 3)
+        );
+        JLabel lblMetrik = new JLabel("Metrik Standar");
+        lblMetrik.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblMetrik.setForeground(WARNA_TEKS_SEKUNDER);
+        pillMetrik.add(lblMetrik);
+
+        cardHeader.add(titleLeft, BorderLayout.WEST);
+        cardHeader.add(pillMetrik, BorderLayout.EAST);
 
         JPanel formPanel = new JPanel(new GridBagLayout());
         formPanel.setOpaque(false);
         GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(6, 4, 6, 6);
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        gbc.anchor = GridBagConstraints.WEST;
-
-        Font labelFont = new Font("SansSerif", Font.BOLD, 12);
-        Font inputFont = new Font("SansSerif", Font.PLAIN, 13);
-        txtNama = new JTextField();
-        txtNama.setFont(inputFont);
-        txtBerat = new JTextField();
-        txtBerat.setFont(inputFont);
-        txtTinggi = new JTextField();
-        txtTinggi.setFont(inputFont);
-
-        tambahBarisForm(formPanel, gbc, 0, "Nama Lengkap:", txtNama, labelFont);
-        tambahBarisForm(formPanel, gbc, 1, "Berat Badan (kg):", txtBerat, labelFont);
-        tambahBarisForm(formPanel, gbc, 2, "Tinggi Badan (cm):", txtTinggi, labelFont);
-
-        gbc.gridx = 0;
-        gbc.gridy = 3;
-        gbc.gridwidth = 2;
-        JLabel lblRumus = new JLabel("<html><i>Rumus: BMI = Berat (kg) / [Tinggi (m)]&sup2;</i></html>");
-        lblRumus.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        lblRumus.setForeground(new Color(100, 110, 120));
-        formPanel.add(lblRumus, gbc);
-
-        JPanel tombolPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        tombolPanel.setOpaque(false);
-        JButton btnReset = buatTombolBerwarna("Reset", WARNA_MERAH_TOMBOL);
-        btnReset.addActionListener(e -> aksiReset());
-        JButton btnHitung = buatTombolBerwarna("Hitung BMI", WARNA_HIJAU);
-        btnHitung.addActionListener(e -> aksiHitungBMI());
-        tombolPanel.add(btnReset);
-        tombolPanel.add(btnHitung);
-
-        panel.add(formPanel, BorderLayout.CENTER);
-        panel.add(tombolPanel, BorderLayout.SOUTH);
-        return panel;
-    }
-
-    private void tambahBarisForm(JPanel form, GridBagConstraints gbc, int row,
-                                 String labelText, Component field, Font labelFont) {
-        gbc.gridy = row;
-        gbc.gridwidth = 1;
-        gbc.gridx = 0;
-        gbc.weightx = 0.35;
-        JLabel label = new JLabel(labelText);
-        label.setFont(labelFont);
-        label.setForeground(WARNA_TEKS_DEFAULT);
-        form.add(label, gbc);
-
-        gbc.gridx = 1;
-        gbc.weightx = 0.65;
-        field.setPreferredSize(new Dimension(180, 30));
-        form.add(field, gbc);
-    }
-
-    private JPanel buatPanelHasil() {
-        JPanel panel = new JPanel(new GridLayout(1, 2, 10, 0));
-        panel.setBackground(Color.WHITE);
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(
-                        BorderFactory.createLineBorder(new Color(206, 214, 224)),
-                        " Hasil Perhitungan & Rekomendasi ",
-                        TitledBorder.LEFT, TitledBorder.TOP,
-                        new Font("SansSerif", Font.BOLD, 13), WARNA_HEADER),
-                new EmptyBorder(8, 10, 10, 10)));
-
-        JPanel panelWHO = buatKartuHasil("Standar WHO Global");
-        lblSkorWHO = (JLabel) panelWHO.getClientProperty("skor");
-        lblKategoriWHO = (JLabel) panelWHO.getClientProperty("kategori");
-        lblBatasWHO = (JLabel) panelWHO.getClientProperty("batas");
-        txtMakananWHO = (JTextArea) panelWHO.getClientProperty("makanan");
-        txtOlahragaWHO = (JTextArea) panelWHO.getClientProperty("olahraga");
-        panel.add(panelWHO);
-
-        JPanel panelAsia = buatKartuHasil("Standar Asia-Pasifik");
-        lblSkorAsia = (JLabel) panelAsia.getClientProperty("skor");
-        lblKategoriAsia = (JLabel) panelAsia.getClientProperty("kategori");
-        lblBatasAsia = (JLabel) panelAsia.getClientProperty("batas");
-        txtMakananAsia = (JTextArea) panelAsia.getClientProperty("makanan");
-        txtOlahragaAsia = (JTextArea) panelAsia.getClientProperty("olahraga");
-        panel.add(panelAsia);
-        return panel;
-    }
-
-    private JPanel buatKartuHasil(String judul) {
-        JPanel card = new JPanel(new GridBagLayout());
-        card.setBackground(new Color(248, 250, 252));
-        card.setBorder(BorderFactory.createTitledBorder(
-                BorderFactory.createLineBorder(new Color(223, 230, 233)),
-                judul, TitledBorder.LEFT, TitledBorder.TOP,
-                new Font("SansSerif", Font.BOLD, 12), WARNA_HEADER));
-
-        GridBagConstraints gbc = new GridBagConstraints();
-        gbc.insets = new Insets(3, 6, 3, 6);
         gbc.gridx = 0;
         gbc.weightx = 1.0;
         gbc.fill = GridBagConstraints.HORIZONTAL;
 
+        txtNama = new PlaceholderTextField("Masukkan nama lengkap...", fontFamily);
+        txtBerat = new JTextField();
+        txtTinggi = new JTextField();
+
+        cmbStandar = new JComboBox<>(new String[]{
+                "Standar WHO Global",
+                "Standar Asia-Pasifik"
+        });
+        cmbStandar.setFont(new Font(fontFamily, Font.PLAIN, 13));
+        cmbStandar.setPreferredSize(new Dimension(200, 36));
+        cmbStandar.addActionListener(e -> perbaruiInfoStandar());
+
         gbc.gridy = 0;
-        JPanel ringkasan = new JPanel(new GridLayout(1, 2, 8, 0));
-        ringkasan.setOpaque(false);
-        JLabel skor = new JLabel("-");
-        skor.setFont(new Font("SansSerif", Font.BOLD, 20));
-        JLabel kategori = new JLabel("-");
-        kategori.setFont(new Font("SansSerif", Font.BOLD, 12));
-        JPanel skorBox = new JPanel(new BorderLayout());
-        skorBox.setOpaque(false);
-        skorBox.add(new JLabel("SKOR BMI"), BorderLayout.NORTH);
-        skorBox.add(skor, BorderLayout.CENTER);
-        JPanel kategoriBox = new JPanel(new BorderLayout());
-        kategoriBox.setOpaque(false);
-        kategoriBox.add(new JLabel("KATEGORI"), BorderLayout.NORTH);
-        kategoriBox.add(kategori, BorderLayout.CENTER);
-        ringkasan.add(skorBox);
-        ringkasan.add(kategoriBox);
-        card.add(ringkasan, gbc);
+        gbc.insets = new Insets(2, 0, 10, 0);
+        formPanel.add(buatFieldInput("Nama Lengkap", "Wajib", txtNama, null, "user"), gbc);
 
         gbc.gridy = 1;
-        JLabel batas = new JLabel("-");
-        batas.setFont(new Font("SansSerif", Font.BOLD, 12));
-        JPanel batasPanel = new JPanel(new BorderLayout());
-        batasPanel.setOpaque(false);
-        JLabel batasJudul = new JLabel("Batas Normal:");
-        batasJudul.setFont(new Font("SansSerif", Font.BOLD, 11));
-        batasPanel.add(batasJudul, BorderLayout.WEST);
-        batasPanel.add(batas, BorderLayout.EAST);
-        card.add(batasPanel, gbc);
+        gbc.insets = new Insets(0, 0, 10, 0);
+        formPanel.add(buatFieldInput("Berat Badan", "Satuan Kilogram", txtBerat, "kg", "weight"), gbc);
 
-        JTextArea makanan = buatTextAreaSaran();
         gbc.gridy = 2;
-        JLabel labelMakanan = new JLabel("Saran Makanan:");
-        labelMakanan.setFont(new Font("SansSerif", Font.BOLD, 11));
-        card.add(labelMakanan, gbc);
+        gbc.insets = new Insets(0, 0, 10, 0);
+        formPanel.add(buatFieldInput("Tinggi Badan", "Satuan Sentimeter", txtTinggi, "cm", "height"), gbc);
+
         gbc.gridy = 3;
-        gbc.weighty = 0.5;
-        gbc.fill = GridBagConstraints.BOTH;
-        JScrollPane scrollMakanan = new JScrollPane(makanan);
-        scrollMakanan.setPreferredSize(new Dimension(180, 48));
-        card.add(scrollMakanan, gbc);
+        gbc.insets = new Insets(0, 0, 6, 0);
+        formPanel.add(buatComboStandar(), gbc);
 
-        JTextArea olahraga = buatTextAreaSaran();
-        gbc.gridy = 4;
-        gbc.weighty = 0.0;
-        gbc.fill = GridBagConstraints.HORIZONTAL;
-        JLabel labelOlahraga = new JLabel("Saran Olahraga:");
-        labelOlahraga.setFont(new Font("SansSerif", Font.BOLD, 11));
-        card.add(labelOlahraga, gbc);
-        gbc.gridy = 5;
-        gbc.weighty = 0.5;
-        gbc.fill = GridBagConstraints.BOTH;
-        JScrollPane scrollOlahraga = new JScrollPane(olahraga);
-        scrollOlahraga.setPreferredSize(new Dimension(180, 48));
-        card.add(scrollOlahraga, gbc);
+        JPanel buttonRow = new JPanel(new GridBagLayout());
+        buttonRow.setOpaque(false);
+        GridBagConstraints bgbc = new GridBagConstraints();
+        bgbc.gridy = 0;
+        bgbc.fill = GridBagConstraints.HORIZONTAL;
 
-        card.putClientProperty("skor", skor);
-        card.putClientProperty("kategori", kategori);
-        card.putClientProperty("batas", batas);
-        card.putClientProperty("makanan", makanan);
-        card.putClientProperty("olahraga", olahraga);
+        JButton btnHitung = buatTombolFlat("Hitung BMI", WARNA_HIJAU, Color.WHITE);
+        btnHitung.addActionListener(e -> aksiHitungBMI());
+
+        JButton btnReset = buatTombolFlat("Reset", WARNA_MERAH_TOMBOL, Color.WHITE);
+        btnReset.addActionListener(e -> aksiReset());
+
+        bgbc.gridx = 0;
+        bgbc.weightx = 0.68;
+        bgbc.insets = new Insets(4, 0, 0, 8);
+        buttonRow.add(btnHitung, bgbc);
+
+        bgbc.gridx = 1;
+        bgbc.weightx = 0.32;
+        bgbc.insets = new Insets(4, 0, 0, 0);
+        buttonRow.add(btnReset, bgbc);
+
+        card.add(cardHeader, BorderLayout.NORTH);
+        card.add(formPanel, BorderLayout.CENTER);
+        card.add(buttonRow, BorderLayout.SOUTH);
         return card;
     }
 
+    private JPanel buatFieldInput(String labelKiri, String labelKanan, JTextField field,
+                                  String suffix, String iconType) {
+        JPanel wrapper = new JPanel(new BorderLayout(0, 4));
+        wrapper.setOpaque(false);
+
+        JPanel labelRow = new JPanel(new BorderLayout());
+        labelRow.setOpaque(false);
+        JLabel lblLeft = new JLabel(labelKiri);
+        lblLeft.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblLeft.setForeground(WARNA_TEKS_UTAMA);
+
+        JLabel lblRight = new JLabel(labelKanan);
+        lblRight.setFont(new Font(fontFamily, Font.PLAIN, 11));
+        lblRight.setForeground(WARNA_TEKS_SEKUNDER);
+
+        labelRow.add(lblLeft, BorderLayout.WEST);
+        labelRow.add(lblRight, BorderLayout.EAST);
+
+        RoundedPanel inputBox = new RoundedPanel(10, new Color(248, 250, 252), WARNA_BORDER, new BorderLayout());
+        inputBox.setPreferredSize(new Dimension(200, 38));
+
+        JPanel iconPanel = buatIkonField(iconType);
+        field.setBorder(new EmptyBorder(4, 4, 4, 8));
+        field.setOpaque(false);
+        field.setFont(new Font(fontFamily, Font.BOLD, 13));
+        field.setForeground(WARNA_TEKS_UTAMA);
+
+        inputBox.add(iconPanel, BorderLayout.WEST);
+        inputBox.add(field, BorderLayout.CENTER);
+
+        if (suffix != null) {
+            JPanel suffixPanel = new JPanel(new BorderLayout());
+            suffixPanel.setBackground(new Color(226, 232, 240));
+            suffixPanel.setBorder(BorderFactory.createMatteBorder(0, 1, 0, 0, WARNA_BORDER));
+            suffixPanel.setPreferredSize(new Dimension(44, 38));
+            JLabel lblSuffix = new JLabel(suffix, SwingConstants.CENTER);
+            lblSuffix.setFont(new Font(fontFamily, Font.BOLD, 12));
+            lblSuffix.setForeground(WARNA_TEKS_UTAMA);
+            suffixPanel.add(lblSuffix, BorderLayout.CENTER);
+            inputBox.add(suffixPanel, BorderLayout.EAST);
+        }
+
+        wrapper.add(labelRow, BorderLayout.NORTH);
+        wrapper.add(inputBox, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private JPanel buatComboStandar() {
+        JPanel wrapper = new JPanel(new BorderLayout(0, 4));
+        wrapper.setOpaque(false);
+
+        JPanel labelRow = new JPanel(new BorderLayout());
+        labelRow.setOpaque(false);
+        JLabel lblLeft = new JLabel("Kategori & Standar Evaluasi");
+        lblLeft.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblLeft.setForeground(WARNA_TEKS_UTAMA);
+
+        JLabel lblHint = new JLabel("?");
+        lblHint.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblHint.setForeground(WARNA_TEKS_SEKUNDER);
+        lblHint.setToolTipText("WHO Global: Normal 18.5-24.9 | Asia-Pasifik: Normal 18.5-22.9");
+
+        labelRow.add(lblLeft, BorderLayout.WEST);
+        labelRow.add(lblHint, BorderLayout.EAST);
+
+        wrapper.add(labelRow, BorderLayout.NORTH);
+        wrapper.add(cmbStandar, BorderLayout.CENTER);
+        return wrapper;
+    }
+
+    private JPanel buatPanelHasil() {
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 12));
+        card.setBorder(new EmptyBorder(16, 20, 16, 20));
+
+        JPanel cardHeader = new JPanel(new BorderLayout());
+        cardHeader.setOpaque(false);
+
+        JPanel titleLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        titleLeft.setOpaque(false);
+        titleLeft.add(buatIkonJudul(false));
+        JLabel lblTitle = new JLabel("Hasil Perhitungan");
+        lblTitle.setFont(new Font(fontFamily, Font.BOLD, 15));
+        lblTitle.setForeground(WARNA_TEKS_UTAMA);
+        titleLeft.add(lblTitle);
+
+        JPanel statusRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 2));
+        statusRight.setOpaque(false);
+        statusRight.add(buatDotPanel(WARNA_HIJAU, 8));
+        JLabel lblEval = new JLabel("Evaluasi Terkini");
+        lblEval.setFont(new Font(fontFamily, Font.BOLD, 11));
+        lblEval.setForeground(WARNA_TEKS_UTAMA);
+        statusRight.add(lblEval);
+
+        cardHeader.add(titleLeft, BorderLayout.WEST);
+        cardHeader.add(statusRight, BorderLayout.EAST);
+
+        JPanel centerContent = new JPanel(new GridBagLayout());
+        centerContent.setOpaque(false);
+        GridBagConstraints gbc = new GridBagConstraints();
+        gbc.gridx = 0;
+        gbc.weightx = 1.0;
+        gbc.fill = GridBagConstraints.HORIZONTAL;
+
+        RoundedPanel summaryBox = new RoundedPanel(14, new Color(241, 246, 250), null, new BorderLayout(12, 0));
+        summaryBox.setBorder(new EmptyBorder(12, 18, 12, 18));
+
+        JPanel skorPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
+        skorPanel.setOpaque(false);
+        lblSkorBMI = new JLabel("-");
+        lblSkorBMI.setFont(new Font(fontFamily, Font.BOLD, 34));
+        lblSkorBMI.setForeground(WARNA_TEKS_UTAMA);
+        lblSatuanSkor = new JLabel("kg/m\u00B2");
+        lblSatuanSkor.setFont(new Font(fontFamily, Font.PLAIN, 13));
+        lblSatuanSkor.setForeground(WARNA_TEKS_SEKUNDER);
+        lblSatuanSkor.setVisible(false);
+        skorPanel.add(lblSkorBMI);
+        skorPanel.add(lblSatuanSkor);
+
+        JPanel rightSummary = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 6));
+        rightSummary.setOpaque(false);
+        badgeKategori = new BadgeLabel(fontFamily);
+        badgeBatasNormal = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new FlowLayout(FlowLayout.CENTER, 12, 5));
+        lblBatasNormal = new JLabel("Batas Normal: -");
+        lblBatasNormal.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblBatasNormal.setForeground(WARNA_TEKS_UTAMA);
+        badgeBatasNormal.add(lblBatasNormal);
+
+        rightSummary.add(badgeKategori);
+        rightSummary.add(badgeBatasNormal);
+
+        summaryBox.add(skorPanel, BorderLayout.WEST);
+        summaryBox.add(rightSummary, BorderLayout.EAST);
+
+        gbc.gridy = 0;
+        gbc.insets = new Insets(0, 0, 10, 0);
+        centerContent.add(summaryBox, gbc);
+
+        rangeBarPanel = new RangeBarPanel(fontFamily);
+        gbc.gridy = 1;
+        gbc.insets = new Insets(0, 0, 12, 0);
+        centerContent.add(rangeBarPanel, gbc);
+
+        JPanel saranGrid = new JPanel(new GridLayout(1, 2, 14, 0));
+        saranGrid.setOpaque(false);
+
+        txtSaranMakanan = buatTextAreaSaran();
+        txtSaranOlahraga = buatTextAreaSaran();
+
+        saranGrid.add(buatKartuSaran("Saran Makanan", txtSaranMakanan, true));
+        saranGrid.add(buatKartuSaran("Saran Olahraga", txtSaranOlahraga, false));
+
+        gbc.gridy = 2;
+        gbc.weighty = 1.0;
+        gbc.fill = GridBagConstraints.BOTH;
+        gbc.insets = new Insets(0, 0, 4, 0);
+        centerContent.add(saranGrid, gbc);
+
+        JPanel cardFooter = new JPanel(new BorderLayout(12, 0));
+        cardFooter.setOpaque(false);
+        cardFooter.setBorder(new EmptyBorder(4, 2, 0, 2));
+
+        JPanel noteLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        noteLeft.setOpaque(false);
+        noteLeft.add(buatIkonMedis());
+        lblCatatanHasil = new JLabel("Isi data lalu klik Hitung BMI untuk melihat analisis kesehatan.");
+        lblCatatanHasil.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        lblCatatanHasil.setForeground(WARNA_TEKS_SEKUNDER);
+        noteLeft.add(lblCatatanHasil);
+
+        lblCetakRekomendasi = new JLabel("<html><u>Cetak Lembar Rekomendasi</u></html>");
+        lblCetakRekomendasi.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblCetakRekomendasi.setForeground(new Color(148, 163, 184));
+        lblCetakRekomendasi.setEnabled(false);
+        lblCetakRekomendasi.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (lblCetakRekomendasi.isEnabled() && hasilTerakhir != null) {
+                    aksiCetakRekomendasi();
+                }
+            }
+        });
+
+        cardFooter.add(noteLeft, BorderLayout.WEST);
+        cardFooter.add(lblCetakRekomendasi, BorderLayout.EAST);
+
+        card.add(cardHeader, BorderLayout.NORTH);
+        card.add(centerContent, BorderLayout.CENTER);
+        card.add(cardFooter, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private JPanel buatKartuSaran(String judul, JTextArea textArea, boolean makanan) {
+        RoundedPanel kartu = new RoundedPanel(14, new Color(248, 250, 252), WARNA_BORDER, new BorderLayout(0, 6));
+        kartu.setBorder(new EmptyBorder(12, 14, 12, 14));
+
+        JPanel header = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        header.setOpaque(false);
+        header.add(buatIkonSaran(makanan));
+        JLabel lblJudul = new JLabel(judul);
+        lblJudul.setFont(new Font(fontFamily, Font.BOLD, 13));
+        lblJudul.setForeground(WARNA_TEKS_UTAMA);
+        header.add(lblJudul);
+
+        JScrollPane scroll = new JScrollPane(textArea);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setPreferredSize(new Dimension(200, 86));
+
+        kartu.add(header, BorderLayout.NORTH);
+        kartu.add(scroll, BorderLayout.CENTER);
+        return kartu;
+    }
+
     private JTextArea buatTextAreaSaran() {
-        JTextArea area = new JTextArea();
+        JTextArea area = new JTextArea("Isi data lalu klik Hitung BMI");
         area.setEditable(false);
         area.setLineWrap(true);
         area.setWrapStyleWord(true);
-        area.setFont(new Font("SansSerif", Font.PLAIN, 11));
-        area.setBackground(new Color(248, 250, 252));
-        area.setForeground(new Color(52, 73, 94));
-        area.setBorder(new EmptyBorder(5, 7, 5, 7));
+        area.setOpaque(false);
+        area.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        area.setForeground(new Color(71, 85, 105));
         return area;
     }
 
     private JPanel buatPanelRiwayat() {
-        JPanel panel = new JPanel(new BorderLayout(8, 10));
-        panel.setBackground(Color.WHITE);
-        panel.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createTitledBorder(
-                        BorderFactory.createLineBorder(new Color(206, 214, 224)),
-                        " Riwayat Perhitungan BMI ", TitledBorder.LEFT, TitledBorder.TOP,
-                        new Font("SansSerif", Font.BOLD, 13), WARNA_HEADER),
-                new EmptyBorder(8, 14, 12, 14)));
+        RoundedPanel card = new RoundedPanel(16, Color.WHITE, WARNA_BORDER, new BorderLayout(0, 12));
+        card.setBorder(new EmptyBorder(16, 20, 14, 20));
 
-        String[] kolom = {"No", "Nama", "Berat", "Tinggi", "Standar", "BMI",
-                "Kategori", "Batas Normal", "Waktu"};
+        JPanel topBar = new JPanel(new BorderLayout());
+        topBar.setOpaque(false);
+
+        JPanel titleLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 0));
+        titleLeft.setOpaque(false);
+        titleLeft.add(buatIkonRiwayat());
+
+        JPanel titleStack = new JPanel(new GridLayout(2, 1, 0, 1));
+        titleStack.setOpaque(false);
+        JLabel lblJudul = new JLabel("Riwayat Perhitungan");
+        lblJudul.setFont(new Font(fontFamily, Font.BOLD, 15));
+        lblJudul.setForeground(WARNA_TEKS_UTAMA);
+
+        lblSubjudulRiwayat = new JLabel("Data tersimpan di database PostgreSQL \u2022 Menampilkan 0 evaluasi terkini");
+        lblSubjudulRiwayat.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        lblSubjudulRiwayat.setForeground(WARNA_TEKS_SEKUNDER);
+
+        titleStack.add(lblJudul);
+        titleStack.add(lblSubjudulRiwayat);
+        titleLeft.add(titleStack);
+
+        JPanel actionRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        actionRight.setOpaque(false);
+
+        JButton btnMuatUlang = buatTombolFlat("Muat Ulang", WARNA_HEADER, Color.WHITE);
+        btnMuatUlang.setPreferredSize(new Dimension(122, 36));
+        btnMuatUlang.addActionListener(e -> muatUlangTabel());
+
+        JButton btnHapus = buatTombolFlat("Hapus Terpilih", WARNA_MERAH_TOMBOL, Color.WHITE);
+        btnHapus.setPreferredSize(new Dimension(136, 36));
+        btnHapus.addActionListener(e -> aksiHapusTerpilih());
+
+        actionRight.add(btnMuatUlang);
+        actionRight.add(btnHapus);
+
+        topBar.add(titleLeft, BorderLayout.WEST);
+        topBar.add(actionRight, BorderLayout.EAST);
+
+        String[] kolom = {
+                "NO", "NAMA PASIEN / PENGGUNA", "BERAT", "TINGGI",
+                "STANDAR", "BMI", "KATEGORI", "BATAS NORMAL", "WAKTU CATAT"
+        };
         tableModel = new DefaultTableModel(kolom, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -325,211 +685,778 @@ public class MainBMIFrame extends JFrame {
         };
 
         tabelRiwayat = new JTable(tableModel);
-        tabelRiwayat.setRowHeight(26);
-        tabelRiwayat.setFont(new Font("SansSerif", Font.PLAIN, 12));
+        tabelRiwayat.setRowHeight(32);
+        tabelRiwayat.setFont(new Font(fontFamily, Font.PLAIN, 12));
         tabelRiwayat.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabelRiwayat.getTableHeader().setFont(new Font("SansSerif", Font.BOLD, 12));
+        tabelRiwayat.setShowVerticalLines(false);
+        tabelRiwayat.setShowHorizontalLines(true);
+        tabelRiwayat.setGridColor(new Color(235, 240, 245));
+        tabelRiwayat.setIntercellSpacing(new Dimension(0, 1));
+        tabelRiwayat.setSelectionBackground(WARNA_BARIS_TERPILIH);
+        tabelRiwayat.setSelectionForeground(WARNA_TEKS_UTAMA);
+
+        DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
+        headerRenderer.setBackground(WARNA_HEADER);
+        headerRenderer.setForeground(Color.WHITE);
+        headerRenderer.setFont(new Font(fontFamily, Font.BOLD, 11));
+        headerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
+        headerRenderer.setBorder(new EmptyBorder(8, 8, 8, 8));
+        tabelRiwayat.getTableHeader().setDefaultRenderer(headerRenderer);
+        tabelRiwayat.getTableHeader().setPreferredSize(new Dimension(100, 34));
         tabelRiwayat.getTableHeader().setReorderingAllowed(false);
 
-        int[] lebar = {35, 120, 65, 65, 140, 65, 140, 110, 145};
-        for (int i = 0; i < lebar.length; i++) {
-            tabelRiwayat.getColumnModel().getColumn(i).setPreferredWidth(lebar[i]);
-        }
+        tabelRiwayat.getColumnModel().getColumn(0).setPreferredWidth(45);
+        tabelRiwayat.getColumnModel().getColumn(1).setPreferredWidth(210);
+        tabelRiwayat.getColumnModel().getColumn(2).setPreferredWidth(85);
+        tabelRiwayat.getColumnModel().getColumn(3).setPreferredWidth(85);
+        tabelRiwayat.getColumnModel().getColumn(4).setPreferredWidth(145);
+        tabelRiwayat.getColumnModel().getColumn(5).setPreferredWidth(70);
+        tabelRiwayat.getColumnModel().getColumn(6).setPreferredWidth(155);
+        tabelRiwayat.getColumnModel().getColumn(7).setPreferredWidth(115);
+        tabelRiwayat.getColumnModel().getColumn(8).setPreferredWidth(150);
 
-        tabelRiwayat.getColumnModel().getColumn(6).setCellRenderer(new DefaultTableCellRenderer() {
+        DefaultTableCellRenderer zebraCenter = buatZebraRenderer(SwingConstants.CENTER, false);
+        DefaultTableCellRenderer zebraLeft = buatZebraRenderer(SwingConstants.LEFT, false);
+        DefaultTableCellRenderer zebraBoldCenter = buatZebraRenderer(SwingConstants.CENTER, true);
+
+        tabelRiwayat.getColumnModel().getColumn(0).setCellRenderer(zebraCenter);
+        tabelRiwayat.getColumnModel().getColumn(1).setCellRenderer(new NamaAktifRenderer());
+        tabelRiwayat.getColumnModel().getColumn(2).setCellRenderer(zebraCenter);
+        tabelRiwayat.getColumnModel().getColumn(3).setCellRenderer(zebraCenter);
+        tabelRiwayat.getColumnModel().getColumn(4).setCellRenderer(zebraLeft);
+        tabelRiwayat.getColumnModel().getColumn(5).setCellRenderer(zebraBoldCenter);
+        tabelRiwayat.getColumnModel().getColumn(6).setCellRenderer(new KategoriPillRenderer(fontFamily));
+        tabelRiwayat.getColumnModel().getColumn(7).setCellRenderer(zebraCenter);
+        tabelRiwayat.getColumnModel().getColumn(8).setCellRenderer(zebraCenter);
+
+        JScrollPane scrollPane = new JScrollPane(tabelRiwayat);
+        scrollPane.setBorder(BorderFactory.createLineBorder(WARNA_BORDER));
+        scrollPane.getViewport().setBackground(Color.WHITE);
+        scrollPane.setPreferredSize(new Dimension(900, 175));
+
+        JPanel footerBar = new JPanel(new BorderLayout());
+        footerBar.setOpaque(false);
+
+        JPanel footerLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
+        footerLeft.setOpaque(false);
+
+        lblInfoFooter = new JLabel("Menampilkan 0 dari 0 data tercatat");
+        lblInfoFooter.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        lblInfoFooter.setForeground(WARNA_TEKS_SEKUNDER);
+
+        JLabel lblBullet = new JLabel("\u2022");
+        lblBullet.setForeground(WARNA_TEKS_SEKUNDER);
+
+        JLabel lblEkspor = new JLabel("Ekspor Riwayat (.CSV)");
+        lblEkspor.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblEkspor.setForeground(WARNA_HIJAU);
+        lblEkspor.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        lblEkspor.addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                aksiEksporCSV();
+            }
+        });
+
+        footerLeft.add(lblInfoFooter);
+        footerLeft.add(lblBullet);
+        footerLeft.add(lblEkspor);
+
+        JPanel paginationPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+        paginationPanel.setOpaque(false);
+
+        btnSebelumnya = buatTombolPagination("Sebelumnya");
+        btnSebelumnya.addActionListener(e -> {
+            if (currentPage > 1) {
+                currentPage--;
+                renderHalamanTabel();
+            }
+        });
+
+        lblHalaman = new JLabel("1 / 1", SwingConstants.CENTER);
+        lblHalaman.setFont(new Font(fontFamily, Font.BOLD, 12));
+        lblHalaman.setForeground(WARNA_TEKS_UTAMA);
+        lblHalaman.setPreferredSize(new Dimension(48, 28));
+
+        btnSelanjutnya = buatTombolPagination("Selanjutnya");
+        btnSelanjutnya.addActionListener(e -> {
+            int totalPages = hitungTotalHalaman();
+            if (currentPage < totalPages) {
+                currentPage++;
+                renderHalamanTabel();
+            }
+        });
+
+        paginationPanel.add(btnSebelumnya);
+        paginationPanel.add(lblHalaman);
+        paginationPanel.add(btnSelanjutnya);
+
+        footerBar.add(footerLeft, BorderLayout.WEST);
+        footerBar.add(paginationPanel, BorderLayout.EAST);
+
+        card.add(topBar, BorderLayout.NORTH);
+        card.add(scrollPane, BorderLayout.CENTER);
+        card.add(footerBar, BorderLayout.SOUTH);
+        return card;
+    }
+
+    private DefaultTableCellRenderer buatZebraRenderer(int alignment, boolean bold) {
+        return new DefaultTableCellRenderer() {
             @Override
             public Component getTableCellRendererComponent(JTable table, Object value,
                                                            boolean isSelected, boolean hasFocus,
                                                            int row, int column) {
                 Component c = super.getTableCellRendererComponent(
                         table, value, isSelected, hasFocus, row, column);
-                if (!isSelected && value != null) {
-                    c.setForeground(dapatkanWarnaKategori(value.toString()));
-                    c.setFont(c.getFont().deriveFont(Font.BOLD));
+                setHorizontalAlignment(alignment);
+                setBorder(new EmptyBorder(0, 10, 0, 10));
+                c.setFont(new Font(fontFamily, bold ? Font.BOLD : Font.PLAIN, 12));
+                if (isSelected) {
+                    c.setBackground(WARNA_BARIS_TERPILIH);
+                    c.setForeground(WARNA_TEKS_UTAMA);
+                } else {
+                    c.setBackground((row % 2 == 1) ? WARNA_ZEBRA : Color.WHITE);
+                    c.setForeground((column == 0 && row == 0 && currentPage == 1)
+                            ? WARNA_HIJAU : WARNA_TEKS_UTAMA);
                 }
                 return c;
             }
-        });
-
-        DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
-        centerRenderer.setHorizontalAlignment(SwingConstants.CENTER);
-        for (int i : new int[]{0, 2, 3, 5, 7}) {
-            tabelRiwayat.getColumnModel().getColumn(i).setCellRenderer(centerRenderer);
-        }
-
-        panel.add(new JScrollPane(tabelRiwayat), BorderLayout.CENTER);
-
-        JPanel bottomBar = new JPanel(new BorderLayout());
-        bottomBar.setOpaque(false);
-        lblJumlahData = new JLabel("Total data riwayat: 0");
-        lblJumlahData.setFont(new Font("SansSerif", Font.PLAIN, 12));
-        lblJumlahData.setForeground(new Color(100, 110, 120));
-
-        JPanel btnPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        btnPanel.setOpaque(false);
-        JButton btnMuatUlang = buatTombolBerwarna("Muat Ulang", WARNA_HEADER);
-        btnMuatUlang.addActionListener(e -> muatUlangTabel());
-        JButton btnHapus = buatTombolBerwarna("Hapus Terpilih", WARNA_MERAH_TOMBOL);
-        btnHapus.addActionListener(e -> aksiHapusTerpilih());
-        btnPanel.add(btnMuatUlang);
-        btnPanel.add(btnHapus);
-
-        bottomBar.add(lblJumlahData, BorderLayout.WEST);
-        bottomBar.add(btnPanel, BorderLayout.EAST);
-        panel.add(bottomBar, BorderLayout.SOUTH);
-        return panel;
+        };
     }
 
-    private JButton buatTombolBerwarna(String teks, Color warnaLatar) {
-        JButton tombol = new JButton(teks);
-        tombol.setBackground(warnaLatar);
-        tombol.setForeground(Color.WHITE);
-        tombol.setFont(new Font("SansSerif", Font.BOLD, 12));
-        tombol.setOpaque(true);
-        tombol.setBorderPainted(false);
-        tombol.setFocusPainted(false);
-        tombol.setPreferredSize(new Dimension(130, 34));
-        return tombol;
+    private JButton buatTombolFlat(String teks, Color bg, Color fg) {
+        JButton btn = new JButton(teks);
+        btn.setBackground(bg);
+        btn.setForeground(fg);
+        btn.setFont(new Font(fontFamily, Font.BOLD, 12));
+        btn.setOpaque(true);
+        btn.setBorderPainted(false);
+        btn.setFocusPainted(false);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setPreferredSize(new Dimension(140, 38));
+        return btn;
+    }
+
+    private JButton buatTombolPagination(String teks) {
+        JButton btn = new JButton(teks);
+        btn.setBackground(new Color(241, 245, 249));
+        btn.setForeground(WARNA_TEKS_UTAMA);
+        btn.setFont(new Font(fontFamily, Font.BOLD, 11));
+        btn.setOpaque(true);
+        btn.setBorder(BorderFactory.createLineBorder(WARNA_BORDER));
+        btn.setFocusPainted(false);
+        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        btn.setPreferredSize(new Dimension(92, 30));
+        return btn;
+    }
+
+    private void perbaruiInfoStandar() {
+        String standar = (String) cmbStandar.getSelectedItem();
+        boolean asiaPasifik = "Standar Asia-Pasifik".equals(standar);
+        lblStandarReferensi.setText(
+                asiaPasifik
+                        ? "Asia-Pacific Perspective (WHO WPRO 2000)"
+                        : "WHO Technical Report Series 854"
+        );
+        rangeBarPanel.setStandar(asiaPasifik);
     }
 
     private void aksiHitungBMI() {
         String nama = txtNama.getText().trim();
         String beratStr = txtBerat.getText().trim();
         String tinggiStr = txtTinggi.getText().trim();
+        String standar = (String) cmbStandar.getSelectedItem();
 
         try {
             controller.validasiInput(nama, beratStr, tinggiStr);
+
             double berat = Double.parseDouble(beratStr);
             double tinggi = Double.parseDouble(tinggiStr);
 
-            // POLYMORPHISM: List<KalkulatorBMI> berisi BMIUmumWHO dan BMIAsiaPasifik.
-            List<KalkulatorBMI> hasil = controller.hitungDuaStandar(nama, berat, tinggi);
-            KalkulatorBMI who = hasil.get(0);
-            KalkulatorBMI asia = hasil.get(1);
+            // POLYMORPHISM: Variabel bertipe abstract superclass KalkulatorBMI,
+            // diinisialisasi dinamis menjadi BMIUmumWHO atau BMIAsiaPasifik sesuai pilihan JComboBox.
+            KalkulatorBMI kalkulator;
+            if ("Standar WHO Global".equals(standar)) {
+                kalkulator = new BMIUmumWHO(nama, berat, tinggi);
+            } else {
+                kalkulator = new BMIAsiaPasifik(nama, berat, tinggi);
+            }
 
-            tampilkanHasil(who, lblSkorWHO, lblKategoriWHO, lblBatasWHO,
-                    txtMakananWHO, txtOlahragaWHO);
-            tampilkanHasil(asia, lblSkorAsia, lblKategoriAsia, lblBatasAsia,
-                    txtMakananAsia, txtOlahragaAsia);
+            RiwayatBMI hasil = controller.simpanHasil(kalkulator, standar);
+            this.hasilTerakhir = hasil;
 
-            controller.simpanRiwayat(hasil);
+            lblSkorBMI.setText(String.format(Locale.US, "%.2f", hasil.getSkorBMI()));
+            lblSatuanSkor.setVisible(true);
+            badgeKategori.setKategori(hasil.getKategori());
+            lblBatasNormal.setText("Batas Normal: " + hasil.getBatasNormal());
+
+            rangeBarPanel.setStandar("Standar Asia-Pasifik".equals(standar));
+            rangeBarPanel.setBmiValue(hasil.getSkorBMI());
+
+            txtSaranMakanan.setText(hasil.getSaranMakanan());
+            txtSaranMakanan.setCaretPosition(0);
+            txtSaranOlahraga.setText(hasil.getSaranOlahraga());
+            txtSaranOlahraga.setCaretPosition(0);
+
+            lblCatatanHasil.setText(buatCatatanSingkat(hasil.getKategori()));
+            lblCetakRekomendasi.setEnabled(true);
+            lblCetakRekomendasi.setForeground(WARNA_TEKS_UTAMA);
+            lblCetakRekomendasi.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+            currentPage = 1;
             muatUlangTabel();
+
         } catch (NumberFormatException ex) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    this,
                     "Input berat badan dan tinggi badan harus berupa angka yang valid!",
-                    "Error Input Numerik", JOptionPane.ERROR_MESSAGE);
+                    "Error Input Numerik",
+                    JOptionPane.ERROR_MESSAGE
+            );
         } catch (IllegalArgumentException ex) {
-            JOptionPane.showMessageDialog(this, ex.getMessage(),
-                    "Error Validasi Input", JOptionPane.ERROR_MESSAGE);
+            JOptionPane.showMessageDialog(
+                    this,
+                    ex.getMessage(),
+                    "Error Validasi Input",
+                    JOptionPane.ERROR_MESSAGE
+            );
         } catch (SQLException ex) {
-            tampilkanErrorDatabase(ex);
+            tampilkanErrorDatabase("Gagal menyimpan hasil perhitungan ke database PostgreSQL.", ex);
         }
     }
 
-    private void tampilkanHasil(KalkulatorBMI kalkulator, JLabel lblSkor, JLabel lblKategori,
-                                JLabel lblBatas, JTextArea txtMakanan, JTextArea txtOlahraga) {
-        lblSkor.setText(String.format(Locale.US, "%.2f", kalkulator.hitungBMI()));
-        String kategori = kalkulator.getKategori();
-        lblKategori.setText(kategori);
-        lblKategori.setForeground(dapatkanWarnaKategori(kategori));
-        lblBatas.setText(kalkulator.getBatasNormal());
-        txtMakanan.setText(kalkulator.getSaranMakanan());
-        txtMakanan.setCaretPosition(0);
-        txtOlahraga.setText(kalkulator.getSaranOlahraga());
-        txtOlahraga.setCaretPosition(0);
+    private String buatCatatanSingkat(String kategori) {
+        if (kategori.contains("Kurus")) {
+            return "Indeks massa tubuh berada di bawah batas normal; perhatikan kecukupan nutrisi harian.";
+        } else if ("Normal".equals(kategori)) {
+            return "Kondisi metabolik berada di rentang optimal untuk risiko penyakit kardiovaskular rendah.";
+        } else {
+            return "Skor BMI melebihi ambang batas normal; disarankan penyesuaian pola makan dan aktivitas fisik.";
+        }
     }
 
     private void aksiHapusTerpilih() {
         int selectedRow = tabelRiwayat.getSelectedRow();
         if (selectedRow == -1) {
-            JOptionPane.showMessageDialog(this,
+            JOptionPane.showMessageDialog(
+                    this,
                     "Pilih baris riwayat pada tabel terlebih dahulu sebelum menghapus!",
-                    "Tidak Ada Baris Dipilih", JOptionPane.WARNING_MESSAGE);
+                    "Tidak Ada Baris Dipilih",
+                    JOptionPane.WARNING_MESSAGE
+            );
             return;
         }
 
-        int pilihan = JOptionPane.showConfirmDialog(this,
-                "Hapus baris riwayat yang dipilih?",
-                "Konfirmasi Hapus", JOptionPane.YES_NO_OPTION);
-        if (pilihan != JOptionPane.YES_OPTION) {
+        int konfirmasi = JOptionPane.showConfirmDialog(
+                this,
+                "Yakin ingin menghapus data riwayat terpilih dari database?",
+                "Konfirmasi Hapus",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE
+        );
+        if (konfirmasi != JOptionPane.YES_OPTION) {
             return;
         }
 
         try {
-            int id = idRiwayatPerBaris.get(selectedRow);
-            if (controller.hapusRiwayat(id)) {
+            int idRiwayat = daftarIdHalaman.get(selectedRow);
+            if (controller.hapusRiwayat(idRiwayat)) {
                 muatUlangTabel();
             }
         } catch (SQLException ex) {
-            tampilkanErrorDatabase(ex);
+            tampilkanErrorDatabase("Gagal menghapus data dari database PostgreSQL.", ex);
         }
     }
 
     private void muatUlangTabel() {
-        tableModel.setRowCount(0);
-        idRiwayatPerBaris.clear();
         try {
-            List<RiwayatBMI> semuaData = controller.getSemuaRiwayat();
-            for (int i = 0; i < semuaData.size(); i++) {
-                RiwayatBMI r = semuaData.get(i);
-                idRiwayatPerBaris.add(r.getIdRiwayat());
-                tableModel.addRow(new Object[]{
-                        i + 1,
-                        r.getNama(),
-                        String.format(Locale.US, "%.1f kg", r.getBeratBadan()),
-                        String.format(Locale.US, "%.1f cm", r.getTinggiBadan()),
-                        r.getStandar(),
-                        String.format(Locale.US, "%.2f", r.getSkorBMI()),
-                        r.getKategori(),
-                        r.getBatasNormal(),
-                        r.getWaktu()
-                });
+            semuaRiwayat = controller.getSemuaRiwayat();
+            latestIdRiwayat = semuaRiwayat.isEmpty() ? -1 : semuaRiwayat.get(0).getIdRiwayat();
+
+            int totalPages = hitungTotalHalaman();
+            if (currentPage > totalPages) {
+                currentPage = totalPages;
             }
-            lblJumlahData.setText("Total data riwayat: " + semuaData.size());
+            renderHalamanTabel();
         } catch (SQLException ex) {
-            lblJumlahData.setText("Total data riwayat: tidak tersedia");
-            tampilkanErrorDatabase(ex);
+            semuaRiwayat = new ArrayList<>();
+            latestIdRiwayat = -1;
+            tableModel.setRowCount(0);
+            daftarIdHalaman.clear();
+            lblSubjudulRiwayat.setText("Data tersimpan di database PostgreSQL \u2022 Koneksi gagal");
+            lblInfoFooter.setText("Menampilkan 0 dari 0 data tercatat");
+            tampilkanErrorDatabase("Gagal memuat data riwayat dari database PostgreSQL.", ex);
         }
+    }
+
+    private int hitungTotalHalaman() {
+        return Math.max(1, (int) Math.ceil((double) semuaRiwayat.size() / PAGE_SIZE));
+    }
+
+    private void renderHalamanTabel() {
+        tableModel.setRowCount(0);
+        daftarIdHalaman.clear();
+
+        int totalData = semuaRiwayat.size();
+        int totalPages = hitungTotalHalaman();
+        int startIndex = (currentPage - 1) * PAGE_SIZE;
+        int endIndex = Math.min(startIndex + PAGE_SIZE, totalData);
+
+        for (int i = startIndex; i < endIndex; i++) {
+            RiwayatBMI r = semuaRiwayat.get(i);
+            daftarIdHalaman.add(r.getIdRiwayat());
+            Object[] row = {
+                    i + 1,
+                    r.getNama(),
+                    String.format(Locale.US, "%.1f kg", r.getBeratBadan()),
+                    String.format(Locale.US, "%.1f cm", r.getTinggiBadan()),
+                    r.getStandar(),
+                    String.format(Locale.US, "%.2f", r.getSkorBMI()),
+                    r.getKategori(),
+                    r.getBatasNormal(),
+                    r.getWaktu()
+            };
+            tableModel.addRow(row);
+        }
+
+        int jumlahDitampilkan = endIndex - startIndex;
+        lblSubjudulRiwayat.setText(
+                "Data tersimpan di database PostgreSQL \u2022 Menampilkan "
+                        + jumlahDitampilkan + " evaluasi terkini"
+        );
+        lblInfoFooter.setText(
+                "Menampilkan " + jumlahDitampilkan + " dari " + totalData + " data tercatat"
+        );
+        lblHalaman.setText(currentPage + " / " + totalPages);
+        btnSebelumnya.setEnabled(currentPage > 1);
+        btnSelanjutnya.setEnabled(currentPage < totalPages);
+    }
+
+    private void aksiEksporCSV() {
+        try {
+            List<RiwayatBMI> dataEkspor = controller.getSemuaRiwayat();
+            if (dataEkspor.isEmpty()) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Tidak ada data riwayat untuk diekspor.",
+                        "Ekspor CSV",
+                        JOptionPane.INFORMATION_MESSAGE
+                );
+                return;
+            }
+
+            JFileChooser fileChooser = new JFileChooser();
+            fileChooser.setDialogTitle("Simpan Riwayat BMI sebagai CSV");
+            fileChooser.setFileFilter(new FileNameExtensionFilter("File CSV (*.csv)", "csv"));
+            fileChooser.setSelectedFile(new File("riwayat_bmi.csv"));
+
+            if (fileChooser.showSaveDialog(this) != JFileChooser.APPROVE_OPTION) {
+                return;
+            }
+
+            File target = fileChooser.getSelectedFile();
+            if (!target.getName().toLowerCase(Locale.ROOT).endsWith(".csv")) {
+                target = new File(target.getAbsolutePath() + ".csv");
+            }
+
+            try (BufferedWriter writer = new BufferedWriter(
+                    new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8))) {
+                writer.write("ID,Nama,Berat (kg),Tinggi (cm),Standar,BMI,Kategori,Batas Normal,Saran Makanan,Saran Olahraga,Waktu Catat");
+                writer.newLine();
+                for (RiwayatBMI r : dataEkspor) {
+                    writer.write(String.join(",",
+                            String.valueOf(r.getIdRiwayat()),
+                            escapeCsv(r.getNama()),
+                            String.format(Locale.US, "%.1f", r.getBeratBadan()),
+                            String.format(Locale.US, "%.1f", r.getTinggiBadan()),
+                            escapeCsv(r.getStandar()),
+                            String.format(Locale.US, "%.2f", r.getSkorBMI()),
+                            escapeCsv(r.getKategori()),
+                            escapeCsv(r.getBatasNormal()),
+                            escapeCsv(r.getSaranMakanan()),
+                            escapeCsv(r.getSaranOlahraga()),
+                            escapeCsv(r.getWaktu())
+                    ));
+                    writer.newLine();
+                }
+            }
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Riwayat berhasil diekspor ke:\n" + target.getAbsolutePath(),
+                    "Ekspor CSV Berhasil",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+        } catch (SQLException ex) {
+            tampilkanErrorDatabase("Gagal mengambil data untuk ekspor CSV dari PostgreSQL.", ex);
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Gagal menulis file CSV: " + ex.getMessage(),
+                    "Error Ekspor CSV",
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    private String escapeCsv(String nilai) {
+        if (nilai == null) {
+            return "\"\"";
+        }
+        return "\"" + nilai.replace("\"", "\"\"") + "\"";
+    }
+
+    private void aksiCetakRekomendasi() {
+        StringBuilder ringkasan = new StringBuilder();
+        ringkasan.append("LEMBAR REKOMENDASI KESEHATAN SMARTBMI\n");
+        ringkasan.append("========================================\n");
+        ringkasan.append("Nama          : ").append(hasilTerakhir.getNama()).append("\n");
+        ringkasan.append("Berat / Tinggi: ")
+                .append(String.format(Locale.US, "%.1f kg / %.1f cm",
+                        hasilTerakhir.getBeratBadan(), hasilTerakhir.getTinggiBadan()))
+                .append("\n");
+        ringkasan.append("Standar       : ").append(hasilTerakhir.getStandar()).append("\n");
+        ringkasan.append("Skor BMI      : ")
+                .append(String.format(Locale.US, "%.2f kg/m\u00B2", hasilTerakhir.getSkorBMI()))
+                .append("\n");
+        ringkasan.append("Kategori      : ").append(hasilTerakhir.getKategori()).append("\n");
+        ringkasan.append("Batas Normal  : ").append(hasilTerakhir.getBatasNormal()).append("\n\n");
+        ringkasan.append("Saran Makanan:\n").append(hasilTerakhir.getSaranMakanan()).append("\n\n");
+        ringkasan.append("Saran Olahraga:\n").append(hasilTerakhir.getSaranOlahraga());
+
+        JTextArea area = new JTextArea(ringkasan.toString());
+        area.setEditable(false);
+        area.setLineWrap(true);
+        area.setWrapStyleWord(true);
+        area.setFont(new Font(fontFamily, Font.PLAIN, 12));
+        area.setBackground(Color.WHITE);
+        area.setBorder(new EmptyBorder(8, 10, 8, 10));
+
+        JScrollPane scroll = new JScrollPane(area);
+        scroll.setPreferredSize(new Dimension(480, 320));
+
+        JOptionPane.showMessageDialog(
+                this,
+                scroll,
+                "Lembar Rekomendasi Kesehatan",
+                JOptionPane.INFORMATION_MESSAGE
+        );
     }
 
     private void aksiReset() {
         txtNama.setText("");
         txtBerat.setText("");
         txtTinggi.setText("");
+        cmbStandar.setSelectedIndex(0);
+        perbaruiInfoStandar();
 
-        lblSkorWHO.setText("-");
-        lblKategoriWHO.setText("-");
-        lblKategoriWHO.setForeground(WARNA_TEKS_DEFAULT);
-        lblBatasWHO.setText("-");
-        txtMakananWHO.setText("");
-        txtOlahragaWHO.setText("");
+        hasilTerakhir = null;
+        lblSkorBMI.setText("-");
+        lblSatuanSkor.setVisible(false);
+        badgeKategori.reset();
+        lblBatasNormal.setText("Batas Normal: -");
+        rangeBarPanel.setBmiValue(null);
 
-        lblSkorAsia.setText("-");
-        lblKategoriAsia.setText("-");
-        lblKategoriAsia.setForeground(WARNA_TEKS_DEFAULT);
-        lblBatasAsia.setText("-");
-        txtMakananAsia.setText("");
-        txtOlahragaAsia.setText("");
+        txtSaranMakanan.setText("Isi data lalu klik Hitung BMI");
+        txtSaranOlahraga.setText("Isi data lalu klik Hitung BMI");
+        lblCatatanHasil.setText("Isi data lalu klik Hitung BMI untuk melihat analisis kesehatan.");
+
+        lblCetakRekomendasi.setEnabled(false);
+        lblCetakRekomendasi.setForeground(new Color(148, 163, 184));
+        lblCetakRekomendasi.setCursor(Cursor.getDefaultCursor());
+
         tabelRiwayat.clearSelection();
         txtNama.requestFocus();
     }
 
-    private void tampilkanErrorDatabase(SQLException ex) {
-        JOptionPane.showMessageDialog(this,
-                "Tidak dapat terhubung atau menjalankan operasi PostgreSQL.\n"
-                        + "Periksa PostgreSQL aktif, database db_smartbmi, "
-                        + "serta user/password (postgres/postgres).\n\n"
-                        + "Detail: " + ex.getMessage(),
-                "Error Database PostgreSQL", JOptionPane.ERROR_MESSAGE);
+    private void tampilkanErrorDatabase(String pesanUtama, SQLException ex) {
+        JOptionPane.showMessageDialog(
+                this,
+                pesanUtama
+                        + "\nPeriksa apakah layanan PostgreSQL sudah berjalan, nama database (db_smartbmi),"
+                        + "\nserta username/password (postgres/postgres) di KoneksiDB.java sudah sesuai."
+                        + "\nDetail: " + ex.getMessage(),
+                "Kesalahan Database PostgreSQL",
+                JOptionPane.ERROR_MESSAGE
+        );
     }
 
-    private Color dapatkanWarnaKategori(String kategori) {
-        if (kategori.contains("Kurus")) {
-            return WARNA_KUNING_KURUS;
-        } else if ("Normal".equals(kategori)) {
-            return WARNA_HIJAU;
-        } else {
-            return WARNA_MERAH_TEKS;
+    private JPanel buatDotPanel(Color color, int size) {
+        JPanel dot = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(color);
+                g2.fill(new Ellipse2D.Double(0, 0, size, size));
+                g2.dispose();
+            }
+        };
+        dot.setOpaque(false);
+        dot.setPreferredSize(new Dimension(size, size));
+        return dot;
+    }
+
+    private JPanel buatCheckIcon(Color color) {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(color);
+                g2.setStroke(new BasicStroke(1.6f));
+                g2.draw(new Ellipse2D.Double(1, 1, 12, 12));
+                g2.drawLine(4, 7, 6, 9);
+                g2.drawLine(6, 9, 10, 5);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(15, 15));
+        return icon;
+    }
+
+    private JPanel buatIkonJudul(boolean formIcon) {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_HIJAU);
+                g2.setStroke(new BasicStroke(1.6f));
+                if (formIcon) {
+                    g2.draw(new RoundRectangle2D.Double(2, 1, 13, 15, 3, 3));
+                    g2.drawLine(5, 6, 12, 6);
+                    g2.drawLine(5, 9, 12, 9);
+                    g2.drawLine(5, 12, 9, 12);
+                } else {
+                    g2.draw(new RoundRectangle2D.Double(1, 1, 15, 15, 3, 3));
+                    g2.drawLine(5, 12, 5, 8);
+                    g2.drawLine(9, 12, 9, 5);
+                    g2.drawLine(13, 12, 13, 9);
+                }
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(18, 18));
+        return icon;
+    }
+
+    private JPanel buatIkonField(String type) {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_TEKS_SEKUNDER);
+                g2.setStroke(new BasicStroke(1.5f));
+                if ("user".equals(type)) {
+                    g2.draw(new Ellipse2D.Double(12, 10, 7, 7));
+                    g2.drawArc(9, 19, 13, 9, 0, 180);
+                } else if ("weight".equals(type)) {
+                    g2.draw(new RoundRectangle2D.Double(10, 13, 12, 11, 3, 3));
+                    g2.drawArc(12, 9, 8, 7, 0, 180);
+                } else {
+                    g2.drawLine(16, 10, 16, 26);
+                    g2.drawLine(13, 13, 16, 10);
+                    g2.drawLine(19, 13, 16, 10);
+                    g2.drawLine(13, 23, 16, 26);
+                    g2.drawLine(19, 23, 16, 26);
+                }
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(32, 36));
+        return icon;
+    }
+
+    private JPanel buatIkonSaran(boolean makanan) {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_HIJAU);
+                g2.setStroke(new BasicStroke(1.5f));
+                if (makanan) {
+                    g2.draw(new Ellipse2D.Double(2, 2, 12, 12));
+                    g2.drawLine(8, 5, 8, 11);
+                } else {
+                    g2.drawLine(3, 11, 13, 5);
+                    g2.draw(new Ellipse2D.Double(2, 9, 4, 4));
+                    g2.draw(new Ellipse2D.Double(10, 3, 4, 4));
+                }
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(16, 16));
+        return icon;
+    }
+
+    private JPanel buatIkonMedis() {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_HIJAU);
+                g2.setStroke(new BasicStroke(2.2f));
+                g2.drawLine(8, 2, 8, 14);
+                g2.drawLine(2, 8, 14, 8);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(16, 16));
+        return icon;
+    }
+
+    private JPanel buatIkonRiwayat() {
+        JPanel icon = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                g2.setColor(WARNA_HIJAU);
+                g2.setStroke(new BasicStroke(1.8f));
+                g2.drawArc(3, 3, 18, 18, 45, 290);
+                g2.drawLine(12, 7, 12, 12);
+                g2.drawLine(12, 12, 16, 14);
+                g2.dispose();
+            }
+        };
+        icon.setOpaque(false);
+        icon.setPreferredSize(new Dimension(24, 24));
+        return icon;
+    }
+
+    private static class PlaceholderTextField extends JTextField {
+        private final String placeholder;
+        private final String fontFamily;
+
+        PlaceholderTextField(String placeholder, String fontFamily) {
+            this.placeholder = placeholder;
+            this.fontFamily = fontFamily;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (getText().isEmpty() && !isFocusOwner()) {
+                Graphics2D g2 = (Graphics2D) g.create();
+                g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g2.setColor(new Color(148, 163, 184));
+                g2.setFont(new Font(fontFamily, Font.PLAIN, 13));
+                FontMetrics fm = g2.getFontMetrics();
+                int y = ((getHeight() - fm.getHeight()) / 2) + fm.getAscent();
+                g2.drawString(placeholder, getInsets().left, y);
+                g2.dispose();
+            }
+        }
+    }
+
+    private static class BadgeLabel extends JPanel {
+        private final String fontFamily;
+        private String teks = "-";
+        private Color textColor = WARNA_TEKS_SEKUNDER;
+        private Color bgColor = new Color(226, 232, 240);
+
+        BadgeLabel(String fontFamily) {
+            this.fontFamily = fontFamily;
+            setOpaque(false);
+            setPreferredSize(new Dimension(70, 28));
+        }
+
+        void setKategori(String kategori) {
+            this.teks = kategori;
+            if (kategori.contains("Kurus")) {
+                textColor = WARNA_KURUS;
+                bgColor = new Color(254, 243, 199);
+            } else if ("Normal".equals(kategori)) {
+                textColor = WARNA_HIJAU;
+                bgColor = new Color(220, 252, 231);
+            } else {
+                textColor = WARNA_MERAH_TEKS;
+                bgColor = new Color(254, 226, 226);
+            }
+            FontMetrics fm = getFontMetrics(new Font(fontFamily, Font.BOLD, 12));
+            setPreferredSize(new Dimension(Math.max(96, fm.stringWidth(teks) + 28), 28));
+            revalidate();
+            repaint();
+        }
+
+        void reset() {
+            this.teks = "-";
+            this.textColor = WARNA_TEKS_SEKUNDER;
+            this.bgColor = new Color(226, 232, 240);
+            setPreferredSize(new Dimension(70, 28));
+            revalidate();
+            repaint();
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+
+            int w = getWidth();
+            int h = getHeight();
+            g2.setColor(bgColor);
+            g2.fill(new RoundRectangle2D.Double(0, 0, w, h, 18, 18));
+
+            g2.setFont(new Font(fontFamily, Font.BOLD, 12));
+            g2.setColor(textColor);
+            FontMetrics fm = g2.getFontMetrics();
+            int tx = (w - fm.stringWidth(teks)) / 2;
+            int ty = ((h - fm.getHeight()) / 2) + fm.getAscent();
+            g2.drawString(teks, tx, ty);
+            g2.dispose();
+        }
+    }
+
+    private class NamaAktifRenderer extends DefaultTableCellRenderer {
+        @Override
+        public Component getTableCellRendererComponent(JTable table, Object value,
+                                                       boolean isSelected, boolean hasFocus,
+                                                       int row, int column) {
+            Component c = super.getTableCellRendererComponent(
+                    table, value, isSelected, hasFocus, row, column);
+            setBorder(new EmptyBorder(0, 12, 0, 10));
+            c.setFont(new Font(fontFamily, Font.PLAIN, 12));
+            if (isSelected) {
+                c.setBackground(WARNA_BARIS_TERPILIH);
+            } else {
+                c.setBackground((row % 2 == 1) ? WARNA_ZEBRA : Color.WHITE);
+            }
+            c.setForeground(WARNA_TEKS_UTAMA);
+
+            String nama = (value != null) ? value.toString() : "";
+            boolean isLatest = row < daftarIdHalaman.size()
+                    && daftarIdHalaman.get(row) == latestIdRiwayat;
+            if (isLatest) {
+                setText("<html><font color='#27AE60'>&#9679;</font> <b>"
+                        + escapeHtml(nama)
+                        + "</b> &nbsp;<span style='background-color:#E2E8F0;color:#475569;'>&nbsp;Aktif&nbsp;</span></html>");
+            } else {
+                setText(nama);
+            }
+            return c;
+        }
+
+        private String escapeHtml(String s) {
+            return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
         }
     }
 
@@ -541,8 +1468,8 @@ public class MainBMIFrame extends JFrame {
                     break;
                 }
             }
-        } catch (Exception ignored) {
-            // Gunakan Look and Feel bawaan jika Nimbus tidak tersedia.
+        } catch (Exception e) {
+            // Fallback ke Look and Feel default sistem
         }
 
         SwingUtilities.invokeLater(() -> {

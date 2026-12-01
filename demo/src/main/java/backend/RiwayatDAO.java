@@ -69,12 +69,12 @@ public class RiwayatDAO {
         return daftar;
     }
 
-    public boolean deleteById(int id) throws SQLException {
+    public boolean deleteById(int idRiwayat) throws SQLException {
         String sql = "DELETE FROM riwayat_bmi WHERE id_riwayat = ?";
 
         try (Connection conn = KoneksiDB.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setInt(1, id);
+            ps.setInt(1, idRiwayat);
             return ps.executeUpdate() > 0;
         }
     }

@@ -1,21 +1,27 @@
 package backend;
 
+/**
+ * ENTITY MODEL (Pilar OOP: Encapsulation).
+ * Merepresentasikan satu entri data riwayat perhitungan BMI pengguna di database.
+ */
 public class RiwayatBMI {
-    private int idRiwayat;
-    private String nama;
-    private double beratBadan;
-    private double tinggiBadan;
-    private String standar;
-    private double skorBMI;
-    private String kategori;
-    private String batasNormal;
-    private String saranMakanan;
-    private String saranOlahraga;
-    private String waktu;
+    private final int idRiwayat;
+    private final String nama;
+    private final double beratBadan;
+    private final double tinggiBadan;
+    private final String standar;
+    private final double skorBMI;
+    private final String kategori;
+    private final String batasNormal;
+    private final String saranMakanan;
+    private final String saranOlahraga;
+    private final String waktu;
 
-    public RiwayatBMI(String nama, double beratBadan, double tinggiBadan, String standar,
-                      double skorBMI, String kategori, String batasNormal,
-                      String saranMakanan, String saranOlahraga) {
+    // Constructor A: untuk data baru sebelum disimpan ke database (belum memiliki id & waktu)
+    public RiwayatBMI(String nama, double beratBadan, double tinggiBadan,
+                      String standar, double skorBMI, String kategori,
+                      String batasNormal, String saranMakanan, String saranOlahraga) {
+        this.idRiwayat = 0;
         this.nama = nama;
         this.beratBadan = beratBadan;
         this.tinggiBadan = tinggiBadan;
@@ -25,11 +31,13 @@ public class RiwayatBMI {
         this.batasNormal = batasNormal;
         this.saranMakanan = saranMakanan;
         this.saranOlahraga = saranOlahraga;
+        this.waktu = "";
     }
 
+    // Constructor B: lengkap untuk data hasil SELECT dari database PostgreSQL
     public RiwayatBMI(int idRiwayat, String nama, double beratBadan, double tinggiBadan,
-                      String standar, double skorBMI, String kategori, String batasNormal,
-                      String saranMakanan, String saranOlahraga, String waktu) {
+                      String standar, double skorBMI, String kategori,
+                      String batasNormal, String saranMakanan, String saranOlahraga, String waktu) {
         this.idRiwayat = idRiwayat;
         this.nama = nama;
         this.beratBadan = beratBadan;
