@@ -59,6 +59,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStreamWriter;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
 import java.util.ArrayList;
@@ -120,9 +121,12 @@ public class MainBMIFrame extends JFrame {
 
     private List<RiwayatBMI> semuaRiwayat = new ArrayList<>();
     private final List<Integer> daftarIdHalaman = new ArrayList<>();
+    private final List<RiwayatBMI> daftarRiwayatHalaman = new ArrayList<>();
     private int barisPerHalaman = DEFAULT_BARIS_PER_HALAMAN;
     private int currentPage = 1;
     private int latestIdRiwayat = -1;
+    private boolean sedangMemuatTabel = false;
+    private boolean sedangMemuatForm = false;
 
     public MainBMIFrame() {
         this.fontFamily = pilihFontTersedia();
@@ -428,7 +432,11 @@ public class MainBMIFrame extends JFrame {
         });
         cmbStandar.setFont(new Font(fontFamily, Font.PLAIN, 13));
         cmbStandar.setPreferredSize(new Dimension(200, 30));
-        cmbStandar.addActionListener(e -> perbaruiInfoStandar());
+        cmbStandar.addActionListener(e -> {
+            if (!sedangMemuatForm) {
+                perbaruiInfoStandar();
+            }
+        });
 
         gbc.gridy = 0;
         gbc.insets = new Insets(0, 0, 5, 0);
@@ -764,6 +772,16 @@ public class MainBMIFrame extends JFrame {
         tabelRiwayat.setSelectionBackground(WARNA_BARIS_TERPILIH);
         tabelRiwayat.setSelectionForeground(WARNA_TEKS_UTAMA);
         tabelRiwayat.setPreferredScrollableViewportSize(new Dimension(900, barisPerHalaman * 30));
+        tabelRiwayat.getSelectionModel().addListSelectionListener(e -> {
+            if (sedangMemuatTabel || e.getValueIsAdjusting()) {
+                return;
+            }
+            int selectedRow = tabelRiwayat.getSelectedRow();
+            if (selectedRow < 0 || selectedRow >= daftarRiwayatHalaman.size()) {
+                return;
+            }
+            tampilkanRiwayatKeForm(daftarRiwayatHalaman.get(selectedRow));
+        });
 
         DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
         headerRenderer.setBackground(WARNA_HEADER);
@@ -1074,8 +1092,15 @@ public class MainBMIFrame extends JFrame {
         } catch (SQLException ex) {
             semuaRiwayat = new ArrayList<>();
             latestIdRiwayat = -1;
-            tableModel.setRowCount(0);
-            daftarIdHalaman.clear();
+            sedangMemuatTabel = true;
+            try {
+                tableModel.setRowCount(0);
+                daftarIdHalaman.clear();
+                daftarRiwayatHalaman.clear();
+                tabelRiwayat.clearSelection();
+            } finally {
+                sedangMemuatTabel = false;
+            }
             currentPage = 1;
             lblSubjudulRiwayat.setText("Data tersimpan di database PostgreSQL \u2022 Koneksi gagal");
             lblInfoFooter.setText("Menampilkan 0 dari 0 data tercatat");
@@ -1092,9 +1117,6 @@ public class MainBMIFrame extends JFrame {
     }
 
     private void renderHalamanTabel() {
-        tableModel.setRowCount(0);
-        daftarIdHalaman.clear();
-
         int kapasitas = Math.max(1, barisPerHalaman);
         int totalData = semuaRiwayat.size();
         int totalPages = hitungTotalHalaman();
@@ -1102,21 +1124,32 @@ public class MainBMIFrame extends JFrame {
         int startIndex = (currentPage - 1) * kapasitas;
         int endIndex = Math.min(startIndex + kapasitas, totalData);
 
-        for (int i = startIndex; i < endIndex; i++) {
-            RiwayatBMI r = semuaRiwayat.get(i);
-            daftarIdHalaman.add(r.getIdRiwayat());
-            Object[] row = {
-                    i + 1,
-                    r.getNama(),
-                    String.format(Locale.US, "%.1f kg", r.getBeratBadan()),
-                    String.format(Locale.US, "%.1f cm", r.getTinggiBadan()),
-                    r.getStandar(),
-                    String.format(Locale.US, "%.2f", r.getSkorBMI()),
-                    r.getKategori(),
-                    r.getBatasNormal(),
-                    r.getWaktu()
-            };
-            tableModel.addRow(row);
+        sedangMemuatTabel = true;
+        try {
+            tableModel.setRowCount(0);
+            daftarIdHalaman.clear();
+            daftarRiwayatHalaman.clear();
+
+            for (int i = startIndex; i < endIndex; i++) {
+                RiwayatBMI r = semuaRiwayat.get(i);
+                daftarIdHalaman.add(r.getIdRiwayat());
+                daftarRiwayatHalaman.add(r);
+                Object[] row = {
+                        i + 1,
+                        r.getNama(),
+                        String.format(Locale.US, "%.1f kg", r.getBeratBadan()),
+                        String.format(Locale.US, "%.1f cm", r.getTinggiBadan()),
+                        r.getStandar(),
+                        String.format(Locale.US, "%.2f", r.getSkorBMI()),
+                        r.getKategori(),
+                        r.getBatasNormal(),
+                        r.getWaktu()
+                };
+                tableModel.addRow(row);
+            }
+            tabelRiwayat.clearSelection();
+        } finally {
+            sedangMemuatTabel = false;
         }
 
         int jumlahDitampilkan = endIndex - startIndex;
@@ -1243,30 +1276,95 @@ public class MainBMIFrame extends JFrame {
         );
     }
 
+    private void tampilkanRiwayatKeForm(RiwayatBMI r) {
+        if (r == null) {
+            return;
+        }
+        sedangMemuatForm = true;
+        try {
+            txtNama.setText(r.getNama() != null ? r.getNama() : "");
+            txtBerat.setText(formatAngkaInput(r.getBeratBadan()));
+            txtTinggi.setText(formatAngkaInput(r.getTinggiBadan()));
+
+            String standar = r.getStandar() != null ? r.getStandar() : "Standar WHO Global";
+            boolean asiaPasifik = standar.toLowerCase(Locale.ROOT).contains("asia");
+            cmbStandar.setSelectedItem(asiaPasifik ? "Standar Asia-Pasifik" : "Standar WHO Global");
+
+            this.hasilTerakhir = r;
+            lblSkorBMI.setText(String.format(Locale.US, "%.2f", r.getSkorBMI()));
+            lblSatuanSkor.setVisible(true);
+
+            String kategori = (r.getKategori() != null && !r.getKategori().isEmpty())
+                    ? r.getKategori() : "-";
+            badgeKategori.setKategori(kategori);
+
+            String batasNormal = (r.getBatasNormal() != null && !r.getBatasNormal().isEmpty())
+                    ? r.getBatasNormal() : "-";
+            lblBatasNormal.setText("Batas Normal: " + batasNormal);
+
+            lblStandarReferensi.setText(
+                    asiaPasifik
+                            ? "Asia-Pacific Perspective (WHO WPRO 2000)"
+                            : "WHO Technical Report Series 854"
+            );
+            rangeBarPanel.setStandar(asiaPasifik);
+            rangeBarPanel.setBmiValue(r.getSkorBMI());
+
+            txtSaranMakanan.setText(r.getSaranMakanan() != null ? r.getSaranMakanan() : "");
+            txtSaranMakanan.setCaretPosition(0);
+            txtSaranOlahraga.setText(r.getSaranOlahraga() != null ? r.getSaranOlahraga() : "");
+            txtSaranOlahraga.setCaretPosition(0);
+
+            lblCatatanHasil.setText(buatCatatanSingkat(kategori));
+            lblCetakRekomendasi.setEnabled(true);
+            lblCetakRekomendasi.setForeground(WARNA_TEKS_UTAMA);
+            lblCetakRekomendasi.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        } finally {
+            sedangMemuatForm = false;
+        }
+    }
+
+    private String formatAngkaInput(double nilai) {
+        if (Double.isNaN(nilai) || Double.isInfinite(nilai)) {
+            return "";
+        }
+        if (nilai == Math.rint(nilai) && Math.abs(nilai) <= Long.MAX_VALUE) {
+            return String.valueOf((long) nilai);
+        }
+        return BigDecimal.valueOf(nilai).stripTrailingZeros().toPlainString();
+    }
+
     private void aksiReset() {
-        txtNama.setText("");
-        txtBerat.setText("");
-        txtTinggi.setText("");
-        cmbStandar.setSelectedIndex(0);
-        perbaruiInfoStandar();
+        sedangMemuatForm = true;
+        sedangMemuatTabel = true;
+        try {
+            txtNama.setText("");
+            txtBerat.setText("");
+            txtTinggi.setText("");
+            cmbStandar.setSelectedIndex(0);
+            perbaruiInfoStandar();
 
-        hasilTerakhir = null;
-        lblSkorBMI.setText("-");
-        lblSatuanSkor.setVisible(false);
-        badgeKategori.reset();
-        lblBatasNormal.setText("Batas Normal: -");
-        rangeBarPanel.setBmiValue(null);
+            hasilTerakhir = null;
+            lblSkorBMI.setText("-");
+            lblSatuanSkor.setVisible(false);
+            badgeKategori.reset();
+            lblBatasNormal.setText("Batas Normal: -");
+            rangeBarPanel.setBmiValue(null);
 
-        txtSaranMakanan.setText("Isi data lalu klik Hitung BMI");
-        txtSaranOlahraga.setText("Isi data lalu klik Hitung BMI");
-        lblCatatanHasil.setText("Isi data lalu klik Hitung BMI untuk melihat analisis kesehatan.");
+            txtSaranMakanan.setText("Isi data lalu klik Hitung BMI");
+            txtSaranOlahraga.setText("Isi data lalu klik Hitung BMI");
+            lblCatatanHasil.setText("Isi data lalu klik Hitung BMI untuk melihat analisis kesehatan.");
 
-        lblCetakRekomendasi.setEnabled(false);
-        lblCetakRekomendasi.setForeground(new Color(148, 163, 184));
-        lblCetakRekomendasi.setCursor(Cursor.getDefaultCursor());
+            lblCetakRekomendasi.setEnabled(false);
+            lblCetakRekomendasi.setForeground(new Color(148, 163, 184));
+            lblCetakRekomendasi.setCursor(Cursor.getDefaultCursor());
 
-        tabelRiwayat.clearSelection();
-        txtNama.requestFocus();
+            tabelRiwayat.clearSelection();
+            txtNama.requestFocus();
+        } finally {
+            sedangMemuatTabel = false;
+            sedangMemuatForm = false;
+        }
     }
 
     private void tampilkanErrorDatabase(String pesanUtama, SQLException ex) {
