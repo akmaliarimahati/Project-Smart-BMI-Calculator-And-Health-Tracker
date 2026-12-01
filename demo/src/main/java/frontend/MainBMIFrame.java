@@ -23,6 +23,7 @@ import javax.swing.ScrollPaneConstants;
 import javax.swing.Scrollable;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.border.EmptyBorder;
 import javax.swing.filechooser.FileNameExtensionFilter;
@@ -46,6 +47,9 @@ import java.awt.GridLayout;
 import java.awt.Insets;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.event.ComponentAdapter;
+import java.awt.event.ComponentEvent;
+import java.awt.event.HierarchyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.Ellipse2D;
@@ -80,7 +84,7 @@ public class MainBMIFrame extends JFrame {
     private static final Color WARNA_ZEBRA = new Color(248, 250, 252);
     private static final Color WARNA_BARIS_TERPILIH = new Color(219, 234, 254);
 
-    private static final int PAGE_SIZE = 4;
+    private static final int DEFAULT_BARIS_PER_HALAMAN = 4;
 
     private final String fontFamily;
     private final BMIController controller;
@@ -107,6 +111,8 @@ public class MainBMIFrame extends JFrame {
     private JLabel lblSubjudulRiwayat;
     private DefaultTableModel tableModel;
     private JTable tabelRiwayat;
+    private JScrollPane scrollPaneTabel;
+    private Timer resizeDebounceTimer;
     private JLabel lblInfoFooter;
     private JLabel lblHalaman;
     private JButton btnSebelumnya;
@@ -114,6 +120,7 @@ public class MainBMIFrame extends JFrame {
 
     private List<RiwayatBMI> semuaRiwayat = new ArrayList<>();
     private final List<Integer> daftarIdHalaman = new ArrayList<>();
+    private int barisPerHalaman = DEFAULT_BARIS_PER_HALAMAN;
     private int currentPage = 1;
     private int latestIdRiwayat = -1;
 
@@ -204,6 +211,41 @@ public class MainBMIFrame extends JFrame {
         outerScroll.getVerticalScrollBar().setUnitIncrement(16);
 
         rootPane.add(outerScroll, BorderLayout.CENTER);
+
+        pasangListenerKapasitasTabel();
+    }
+
+    private void pasangListenerKapasitasTabel() {
+        resizeDebounceTimer = new Timer(100, e -> perbaruiKapasitasTabel());
+        resizeDebounceTimer.setRepeats(false);
+
+        scrollPaneTabel.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentResized(ComponentEvent e) {
+                resizeDebounceTimer.restart();
+            }
+        });
+
+        addComponentListener(new ComponentAdapter() {
+            @Override
+            public void componentShown(ComponentEvent e) {
+                SwingUtilities.invokeLater(MainBMIFrame.this::perbaruiKapasitasTabel);
+                resizeDebounceTimer.restart();
+            }
+
+            @Override
+            public void componentResized(ComponentEvent e) {
+                resizeDebounceTimer.restart();
+            }
+        });
+
+        addWindowStateListener(e -> resizeDebounceTimer.restart());
+
+        scrollPaneTabel.addHierarchyListener(e -> {
+            if ((e.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && scrollPaneTabel.isShowing()) {
+                SwingUtilities.invokeLater(this::perbaruiKapasitasTabel);
+            }
+        });
     }
 
     private JPanel buatHeaderPanel() {
@@ -721,7 +763,7 @@ public class MainBMIFrame extends JFrame {
         tabelRiwayat.setIntercellSpacing(new Dimension(0, 1));
         tabelRiwayat.setSelectionBackground(WARNA_BARIS_TERPILIH);
         tabelRiwayat.setSelectionForeground(WARNA_TEKS_UTAMA);
-        tabelRiwayat.setPreferredScrollableViewportSize(new Dimension(900, PAGE_SIZE * 30 + 2));
+        tabelRiwayat.setPreferredScrollableViewportSize(new Dimension(900, barisPerHalaman * 30));
 
         DefaultTableCellRenderer headerRenderer = new DefaultTableCellRenderer();
         headerRenderer.setBackground(WARNA_HEADER);
@@ -757,11 +799,11 @@ public class MainBMIFrame extends JFrame {
         tabelRiwayat.getColumnModel().getColumn(7).setCellRenderer(zebraCenter);
         tabelRiwayat.getColumnModel().getColumn(8).setCellRenderer(zebraCenter);
 
-        JScrollPane scrollPane = new JScrollPane(tabelRiwayat);
-        scrollPane.setBorder(BorderFactory.createLineBorder(WARNA_BORDER));
-        scrollPane.getViewport().setBackground(Color.WHITE);
-        scrollPane.setMinimumSize(new Dimension(900, 156));
-        scrollPane.setPreferredSize(new Dimension(900, 158));
+        scrollPaneTabel = new JScrollPane(tabelRiwayat);
+        scrollPaneTabel.setBorder(BorderFactory.createLineBorder(WARNA_BORDER));
+        scrollPaneTabel.getViewport().setBackground(Color.WHITE);
+        scrollPaneTabel.setMinimumSize(new Dimension(600, 120));
+        scrollPaneTabel.setPreferredSize(new Dimension(900, 158));
 
         JPanel footerBar = new JPanel(new BorderLayout());
         footerBar.setOpaque(false);
@@ -824,7 +866,7 @@ public class MainBMIFrame extends JFrame {
         footerBar.add(paginationPanel, BorderLayout.EAST);
 
         card.add(topBar, BorderLayout.NORTH);
-        card.add(scrollPane, BorderLayout.CENTER);
+        card.add(scrollPaneTabel, BorderLayout.CENTER);
         card.add(footerBar, BorderLayout.SOUTH);
         return card;
     }
@@ -997,39 +1039,68 @@ public class MainBMIFrame extends JFrame {
         }
     }
 
+    private int hitungBarisPerHalaman() {
+        if (scrollPaneTabel == null || tabelRiwayat == null) {
+            return barisPerHalaman;
+        }
+        int viewportHeight = scrollPaneTabel.getViewport().getHeight();
+        int rowHeight = Math.max(1, tabelRiwayat.getRowHeight());
+        if (viewportHeight <= 0) {
+            return barisPerHalaman;
+        }
+        return Math.max(1, viewportHeight / rowHeight);
+    }
+
+    private void perbaruiKapasitasTabel() {
+        perbaruiKapasitasTabel(false);
+    }
+
+    private void perbaruiKapasitasTabel(boolean paksaRender) {
+        int kapasitasBaru = hitungBarisPerHalaman();
+        boolean berubah = (kapasitasBaru != barisPerHalaman);
+        barisPerHalaman = kapasitasBaru;
+        if (berubah || paksaRender) {
+            int totalPages = hitungTotalHalaman();
+            currentPage = Math.max(1, Math.min(currentPage, totalPages));
+            renderHalamanTabel();
+        }
+    }
+
     private void muatUlangTabel() {
         try {
             semuaRiwayat = controller.getSemuaRiwayat();
             latestIdRiwayat = semuaRiwayat.isEmpty() ? -1 : semuaRiwayat.get(0).getIdRiwayat();
-
-            int totalPages = hitungTotalHalaman();
-            if (currentPage > totalPages) {
-                currentPage = totalPages;
-            }
-            renderHalamanTabel();
+            perbaruiKapasitasTabel(true);
         } catch (SQLException ex) {
             semuaRiwayat = new ArrayList<>();
             latestIdRiwayat = -1;
             tableModel.setRowCount(0);
             daftarIdHalaman.clear();
+            currentPage = 1;
             lblSubjudulRiwayat.setText("Data tersimpan di database PostgreSQL \u2022 Koneksi gagal");
             lblInfoFooter.setText("Menampilkan 0 dari 0 data tercatat");
+            lblHalaman.setText("1 / 1");
+            btnSebelumnya.setEnabled(false);
+            btnSelanjutnya.setEnabled(false);
             tampilkanErrorDatabase("Gagal memuat data riwayat dari database PostgreSQL.", ex);
         }
     }
 
     private int hitungTotalHalaman() {
-        return Math.max(1, (int) Math.ceil((double) semuaRiwayat.size() / PAGE_SIZE));
+        int kapasitas = Math.max(1, barisPerHalaman);
+        return Math.max(1, (int) Math.ceil((double) semuaRiwayat.size() / kapasitas));
     }
 
     private void renderHalamanTabel() {
         tableModel.setRowCount(0);
         daftarIdHalaman.clear();
 
+        int kapasitas = Math.max(1, barisPerHalaman);
         int totalData = semuaRiwayat.size();
         int totalPages = hitungTotalHalaman();
-        int startIndex = (currentPage - 1) * PAGE_SIZE;
-        int endIndex = Math.min(startIndex + PAGE_SIZE, totalData);
+        currentPage = Math.max(1, Math.min(currentPage, totalPages));
+        int startIndex = (currentPage - 1) * kapasitas;
+        int endIndex = Math.min(startIndex + kapasitas, totalData);
 
         for (int i = startIndex; i < endIndex; i++) {
             RiwayatBMI r = semuaRiwayat.get(i);
@@ -1536,6 +1607,7 @@ public class MainBMIFrame extends JFrame {
         SwingUtilities.invokeLater(() -> {
             MainBMIFrame frame = new MainBMIFrame();
             frame.setVisible(true);
+            SwingUtilities.invokeLater(frame::perbaruiKapasitasTabel);
         });
     }
 }
