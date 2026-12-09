@@ -107,4 +107,5 @@ Pastikan PostgreSQL berjalan dan tabel `riwayat_bmi` sudah tersedia pada databas
 
 ## Screenshots
 
-Tambahkan tangkapan layar aplikasi pada bagian ini.
+<img width="959" height="538" alt="image" src="https://github.com/user-attachments/assets/7fbfeb7d-a09a-4d97-9ad1-bb3c4bc654db" />
+
